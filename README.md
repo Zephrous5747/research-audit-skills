@@ -37,7 +37,7 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 
 | Component | Antigravity | Claude Code / OpenAI Codex |
 | :--- | :--- | :--- |
-| **`code-math-alignment` & `baseline-killer-audit` (`SKILL.md`)** | Native | Native |
+| **`code-math-alignment`, `baseline-killer-audit` & `savings-origin-audit` (`SKILL.md`)** | Native | Native |
 | **CLI tools (`preflight_lint.py`, `verify_citations.py`)** | Native (Python stdlib) | Native (Python stdlib) |
 | **Parallel multi-agent workflows (`screen_idea.py`, `review_panel.py`, `run_idea_loop.py`)** | Native via `run_workflow` | Export exact prompts/schemas & run fail-closed gates via `scripts/export_panel.py`, then dispatch with your host's subagent tool |
 
@@ -61,6 +61,7 @@ Update anytime with `git pull` + re-running `install` (existing `local_config.ya
 - *"Run a 3-round idea falsification loop in numerical linear algebra for sparse preconditioners (paper-only)."* (`idea-falsification-loop`)
 - *"Run Stage 0 code-to-math audit on `src/` against `methods.tex` before I submit `sbatch`."* (`code-math-alignment`)
 - *"Try to kill our benchmark speedup with a simple baseline."* (`baseline-killer-audit`)
+- *"Audit where our claimed 10× speedup actually comes from—structure, compromise, or hidden costs."* (`savings-origin-audit`)
 - *"Run Stage 1B + Stage 2 on `manuscript.tex` and `supplement.tex`."* (`scientific-report-review`)
 
 **Standalone zero-dependency CLI tools (any host or CI):**
