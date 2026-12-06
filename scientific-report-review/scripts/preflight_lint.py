@@ -2,27 +2,29 @@
 Deterministic 0-token pre-flight linter for scientific-report-review.
 
 Runs locally in < 1 s with zero LLM tokens before spawning blind reviewers,
-giving Reviewers 0, 4, 5, and 6 exact file:line mechanical findings so they
-can spend 100% of their reasoning budget on deep code/science/craft issues.
+giving `code_math_auditor`, `structure_narrative`, `prose_style`,
+`figures_refs_format`, and `grammar_humanizer` exact file:line mechanical
+findings so they can spend 100% of their reasoning budget on deep
+code/science/craft issues.
 
 Checks:
-    - Code hygiene (for Stage 0 / Reviewer 0):
+    - Code hygiene (for Stage 0 / `code_math_auditor`):
         * Bare `except:` or silent `except ...: pass`
         * Hardcoded `np.clip` / tolerance/fallback patterns
         * Parallel/cluster worker scripts missing BLAS/Rust thread locks
         * Non-atomic direct writes to shared result/checkpoint files
-    - LaTeX, BibTeX & Figure hygiene (for Stage 2 / Reviewer 5):
+    - LaTeX, BibTeX & Figure hygiene (for Stage 2 / `figures_refs_format`):
         * Existing sibling `.log` / `.blg` warnings (Overfull hbox, undefined ref/cite, BibTeX warnings)
         * Straight ASCII double quotes `"..."` inside `.tex` prose
         * `.bib` entries missing year, volume, or pages/article-id
         * Plotting scripts using `plt.title`/`set_title` (advisory), very thin linewidths (< 1.0), or very small fontsizes (< 8 pt)
-    - Prose & AI-tell mechanical scan (for Reviewers 4 & 6):
+    - Prose & AI-tell mechanical scan (for `prose_style` & `grammar_humanizer`):
         * Sentence-initial abbreviations (`Eq.`, `Eqs.`, `Fig.`, `Figs.`, `Tab.`, `Sec.`)
         * Em-dashes (`---` or Unicode `—`)
         * High-signal AI buzzwords & hype phrases
         * Wordy filler phrases (`We decided to use`, `the fact that`, `As previously mentioned`, etc.)
         * Overlong sentences (> 35 words)
-    - Storyflow & cognitive-load scan (for Reviewer 1):
+    - Storyflow & cognitive-load scan (for `structure_narrative`):
         * Math-wall bursts (>= 6-line display-math block, or >= 3 clustered blocks with < 25 prose words between them)
         * Symbol-density / working-memory spikes (>= 10 inline math spans with >= 6 distinct tokens, or >= 4 compound sub/superscripts in one paragraph)
         * Unanchored long prose stretches (>= 450 words without a heading or figure/table anchor)
@@ -609,7 +611,7 @@ RE_ANCHOR_CUE = re.compile(
 
 
 def lint_storyflow_load(files, base_dir=None):
-    """0-token structural cognitive-load proxies for Reviewer 1 (math walls, symbol bursts, unanchored stretches)."""
+    """0-token structural cognitive-load proxies for `structure_narrative` (math walls, symbol bursts, unanchored stretches)."""
     out = {
         "math_walls": [],
         "symbol_density_spikes": [],

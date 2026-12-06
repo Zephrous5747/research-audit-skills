@@ -299,19 +299,23 @@ def _evaluate_stage0_pass(stage0_out: dict) -> tuple:
 
 
 def _evaluate_stage1a_pass(stage1a_out: dict) -> tuple:
-    """Fail-closed Stage 1A gate: SOLID_BASELINE or MECHANISM_SOLID_PARITY_FIX_NEEDED with p0_count==0."""
+    """Fail-closed Stage 1A gate: CLEAN_PASS / PASS_WITH_SCOPE_TRIM (or SOLID_BASELINE / MECHANISM_SOLID_PARITY_FIX_NEEDED) with p0_count==0."""
     g = stage1a_out.get("stage1a_gate") or {}
+    comp = g.get("composite_verdict")
     verdict = g.get("baseline_verdict", "REPAIR_RISK_PILOT_REQUIRED")
     p0_count = g.get("p0_count")
     p0_p1 = g.get("p0_p1_count")
     if not isinstance(p0_count, int):
-        # Fail-closed if p0_count missing: trust 0 only on SOLID_BASELINE with p0_p1_count==0
-        p0_count = 0 if (verdict == "SOLID_BASELINE" and p0_p1 == 0) else (p0_p1 if isinstance(p0_p1, int) else 1)
+        # Fail-closed if p0_count missing: trust 0 only on CLEAN_PASS / SOLID_BASELINE with p0_p1_count==0
+        p0_count = 0 if ((comp == "CLEAN_PASS" or verdict == "SOLID_BASELINE") and p0_p1 == 0) else (p0_p1 if isinstance(p0_p1, int) else 1)
 
-    passed = (verdict in ("SOLID_BASELINE", "MECHANISM_SOLID_PARITY_FIX_NEEDED")) and (p0_count == 0)
+    if comp is not None:
+        passed = (comp in ("CLEAN_PASS", "PASS_WITH_SCOPE_TRIM")) and (p0_count == 0)
+    else:
+        passed = (verdict in ("SOLID_BASELINE", "MECHANISM_SOLID_PARITY_FIX_NEEDED")) and (p0_count == 0)
     if passed:
         return True, ""
-    return False, f"baseline_verdict={verdict}, p0_count={p0_count}, p0_p1_count={p0_p1}"
+    return False, f"composite_verdict={comp}, baseline_verdict={verdict}, p0_count={p0_count}, p0_p1_count={p0_p1}"
 
 
 async def _invoke_subworkflow(script_path: Path, sub_args: dict) -> dict:
@@ -697,11 +701,12 @@ for r in range(1, max_rounds + 1):
         log(f"Round {r}/{max_rounds} rejected at Stage 0: {s0_reason}")
         continue
 
-    # Gate B: Stage 1A (`baseline-killer-audit`) verbatim via review_panel.py
+    # Gate B: Stage 1A (`baseline-killer-audit`) verbatim via review_panel.py (lean single-reviewer Day-1 pilot gate)
     stage1a_args = {
         "stage": "stage1a",
         "mode": "review",
         "iteration": 1,
+        "reviewers": ["baseline_killer"],
         "report": pilot_report_list,
         "report_text": "" if pilot_report_list else json.dumps(pilot_res, indent=2),
         "extra_files": pilot_extra_list,

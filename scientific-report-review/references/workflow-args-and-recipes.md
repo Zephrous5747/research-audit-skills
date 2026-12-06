@@ -6,14 +6,14 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
 
 | `stage` | Default Reviewer(s) | Default `agent_type` | Gate / Purpose |
 | :--- | :--- | :--- | :--- |
-| `stage0` *(default)* | `code_math_auditor` (R0) | `self` (no repo edits; ≤5 fast `<15 s` read-only `--smoke`/`pytest`/micro-probe commands) | Hard gate before `sbatch` & Stage 1 (`ALIGNED_FAIL_LOUD`, `p0_p1_count == 0`) |
-| `stage1a` | `baseline_killer` (R7) | `research` | Bounded 1–3 rounds, immediate early exit on `SOLID_BASELINE` + `p0_p1_count == 0` |
-| `stage1b` | `theory_mechanism_critic` (R8), `supervisor_strategist` (R9) | R8: `research`; R9: `self` (no edits/shell; 2–4 live `search_web` prior-art queries) | Theory/limits/failure modes + live novelty/venue-bar & Referee #2 strategy |
-| `stage1` | R7 + R8 + R9 | R7/R8: `research`; R9: `self` | Combined one-shot Stage 1 if explicitly requested |
-| `stage2` *(default Stage 2)* | Lean 3-pillar audit: R1 (`structure_narrative`) + R11 (`average_reader`, 2-pass `flash`) + R2 (`reproducibility_code`) + R3 (`claims_definitions`) + R10 (`conciseness_editor`) | `research` | Optional computational-paper audit: skimmability, provenance/spec-sync & compression (R4/R5 decoupled as opt-in) |
-| `stage2a` | R1 + R2 + R3 + R11 (`average_reader` [review only, `flash`]) | `research` | Skimmability, provenance, Main↔SI spec sync & blind average-reader audit |
-| `stage2b` | `conciseness_editor` (R10) | `research` | Anti-ping-pong Main + SI squeeze alone (e.g., final squeeze right before Stage 3) |
-| `stage3` | `grammar_humanizer` (R6); opt-in R4 (`prose_style`) / R5 (`figures_refs_format`) via `reviewers` | `research` | Optional decoupled prose/formatting polish (hard-gated after Stages 0, 1 & 2) |
+| `stage0` *(default)* | `code_math_auditor` | `self` (no repo edits; ≤5 fast `<15 s` read-only `--smoke`/`pytest`/micro-probe commands) | Hard gate before `sbatch` & Stage 1 (`ALIGNED_FAIL_LOUD`, `p0_p1_count == 0`) |
+| `stage1a` | Offline parallel blind trio: `baseline_killer`, `theory_mechanism_critic`, `savings_origin_auditor` | `research` | Composite Stage 1A Gate (`CLEAN_PASS` / `PASS_WITH_SCOPE_TRIM` / `HARD_BLOCK_COLLAPSED`), bounded 1–3 rounds |
+| `stage1b` | `supervisor_strategist` + auto 1-round Pivot Red-Team | `self` (no edits/shell; 2–4 live `search_web` prior-art queries) | Live novelty/venue-bar & Referee #2 strategy anchored to `savings_origin_auditor` verified `residual_survival` (`stage1a_ledger`) |
+| `stage1` | Phase 1 blind trio (`baseline_killer`, `theory_mechanism_critic`, `savings_origin_auditor`) $\to$ Phase 2 anchored `supervisor_strategist` + Pivot Red-Team | Stage 1A trio: `research`; `supervisor_strategist`: `self` | Combined two-phase Stage 1 with automatic `savings_origin_auditor` $\to$ `supervisor_strategist` `residual_survival` ledger handoff |
+| `stage2` *(default Stage 2)* | Lean 3-pillar audit: `structure_narrative` + `average_reader` (2-pass `flash`) + `reproducibility_code` + `claims_definitions` + `conciseness_editor` | `research` | Optional computational-paper audit: skimmability, provenance/spec-sync & compression (`prose_style` / `figures_refs_format` decoupled as opt-in) |
+| `stage2a` | `structure_narrative`, `reproducibility_code`, `claims_definitions`, `average_reader` *(review only, `flash`)*; opt-in `student_reviewer` (strict offline sequential zero-lookahead sophomore derivation, definition & forward-reference audit) via `reviewers` | `research` | Skimmability, provenance, Main↔SI spec sync, blind average-reader & optional blind sequential student audit |
+| `stage2b` | `conciseness_editor` | `research` | Anti-ping-pong Main + SI squeeze alone (e.g., final squeeze right before Stage 3) |
+| `stage3` | `grammar_humanizer`; opt-in `prose_style` / `figures_refs_format` via `reviewers` | `research` | Optional decoupled prose/formatting polish (hard-gated after Stages 0, 1 & 2) |
 
 ---
 
@@ -23,29 +23,33 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
 - `diff_file` / `git_ref`: Preferred for `recheck` mode — scopes reviewers to prior open P0/P1 issues + the unified diff (`git diff <git_ref>`), cutting recheck tokens 50–70% and preventing goalpost-shifting.
 - `iteration`: `1`–`3` for bounded `stage1a` (hard-capped at `3`).
 - `extra_files`: Code, configs, tests, `.bib`, `.log`/`.blg`, plotting scripts, SI, or archive manifests.
-- `doc_type`: `"paper"` (default), `"report"`, `"proposal"`, `"nsf"`, or `"nih"` (enables Layer 6 proposal mode in R6).
+- `doc_type`: `"paper"` (default), `"report"`, `"proposal"`, `"nsf"`, or `"nih"` (enables Layer 6 proposal mode in `grammar_humanizer`).
 - `target_venue`: Target journal/conference/agency (e.g., `"Nature Computational Science"`, `"NeurIPS"`, `"Phys. Rev. X"`, `"NSF"`).
-- `prior_art_summary`: Optional pre-compiled prior-art brief (supplied to R8, R9, and Stage 1 Pivot Red-Team; supports offline `agent_type="research"` runs via `used_supplied_brief`).
+- `prior_art_summary`: Optional pre-compiled prior-art brief (supplied to `theory_mechanism_critic`, `supervisor_strategist`, and Stage 1 Pivot Red-Team; supports offline `agent_type="research"` runs via `used_supplied_brief`).
+- `stage1a_ledger`: Optional path, text, or JSON of Stage 1A `savings_origin_auditor` verified `residual_survival` ledger for standalone `stage1b` runs (automatically extracted and passed to `supervisor_strategist` inside combined `stage1`).
 - `cutoff_year`: Optional integer upper-bound year (e.g., `2025`) for retrospective pre-cutoff evaluations; bounds `search_window` and injects an explicit `<= <cutoff_year>-12-31` prior-art directive.
-- `length_budget`: Optional target page/figure/table budget for `stage2` / `stage2b` (R10).
-- `protected_requirements`: Optional path/text of Stage 1/2A facts/provenance items R10 must preserve via compress/demote/archive and never cut.
-- `voice_sample`: Optional path(s) to author's prior paper(s) for Stage 3 voice matching (R6).
-- `reviewers`: Explicit subset override from `["code_math_auditor", "structure_narrative", "reproducibility_code", "claims_definitions", "prose_style", "figures_refs_format", "grammar_humanizer", "baseline_killer", "theory_mechanism_critic", "supervisor_strategist", "conciseness_editor", "average_reader"]`.
-- `agent_type`: `"auto"` (default per-reviewer routing above), or explicit `"research"` / `"self"` override.
-- `candidate_pivots`: Optional list of candidate Pivots to audit via the bounded 1-round Stage 1/1B Pivot Red-Team mini-pass (if omitted, automatically audits Reviewer 9's `candidate_pivots`).
+- `length_budget`: Optional target page/figure/table budget for `stage2` / `stage2b` (`conciseness_editor`).
+- `protected_requirements`: Optional path/text of Stage 1/2A facts/provenance items `conciseness_editor` must preserve via compress/demote/archive and never cut.
+- `voice_sample`: Optional path(s) to author's prior paper(s) for Stage 3 voice matching (`grammar_humanizer`).
+- `reviewers`: Explicit subset override from `["code_math_auditor", "baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist", "structure_narrative", "reproducibility_code", "claims_definitions", "conciseness_editor", "average_reader", "student_reviewer", "prose_style", "figures_refs_format", "grammar_humanizer"]`.
+- `agent_type`: `"auto"` (default per-reviewer routing above), or explicit `"research"` / `"self"` override *(note: `student_reviewer` is hard-pinned to offline `"research"` with zero internet/search even if `agent_type="self"`)*.
+- `candidate_pivots`: Optional list of candidate Pivots to audit via the bounded 1-round Stage 1/1B Pivot Red-Team mini-pass (if omitted, automatically audits `supervisor_strategist`'s `candidate_pivots`).
 - `skip_pivot_red_team`: Set `true` to skip the bounded 1-round Pivot Red-Team mini-pass in Stage 1/1B.
 - `skip_lint`: Set `true` to skip the 0-token deterministic pre-linter (`scripts/preflight_lint.py`).
 - `skip_local_overlay`: `"auto"` (default: auto-suppresses lab `local_overlay.md` and domain-specific venues/arXiv categories when an explicit `domain` has zero overlap with `local_config.yaml`'s `default_domain`), `true` (always skip), or `false` (force apply if present).
 - `model`: `"inherit"` (default), `"pro"`, `"flash"`, or `"flash_lite"`.
-- `reader_model`: Model tier for Reviewer 11 (`average_reader`; default `"flash"` — fast impatient-skimmer reader reading compiled Main + SI PDFs only).
-- `reader_report`: Optional compiled PDF path(s) for Reviewer 11 (e.g., `["reports/manuscript.pdf", "reports/supplement.pdf"]`) so R11 reads rendered figures/tables while R1–R5/R10 read `.tex`; falls back to `report`.
-- `reader_two_pass`: `"auto"` (default: automatically runs Pass 1 Main-only with SI withheld $\to$ Pass 2 Main+SI follow-up whenever R11 receives $\ge 2$ files in `review` mode), `true`, or `false` (force single-pass).
+- `reader_model`: Model tier for `average_reader` (default `"flash"` — fast impatient-skimmer reader reading compiled Main + SI PDFs only).
+- `reader_report`: Optional compiled PDF path(s) for `average_reader` (e.g., `["reports/manuscript.pdf", "reports/supplement.pdf"]`) so `average_reader` reads rendered figures/tables while other Stage 2 reviewers read `.tex`; falls back to `report`.
+- `reader_two_pass`: `"auto"` (default: automatically runs Pass 1 Main-only with SI withheld $\to$ Pass 2 Main+SI follow-up whenever `average_reader` receives $\ge 2$ files in `review` mode), `true`, or `false` (force single-pass).
+- `student_model`: Model tier for opt-in Stage 2A `student_reviewer` (defaults to `model` / `"inherit"`, **not** `"flash"`, so algebraic derivation checking stays strong).
+- `student_sequential`: `"auto"` (default: physically feeds `student_reviewer` the Main manuscript one section/chunk at a time in strict linear order with later sections and SI withheld until their turn, enforcing zero-lookahead order-of-introduction and `forward_reference_violations` auditing whenever $\ge 2$ sequential chunks/stages exist in `review` mode), `true`, or `false` (force single-pass).
+- `student_background`: Allowed math/physics background preset for `student_reviewer`: `"stem_sophomore"` *(Public Core default — first 2 years of undergrad math/stats/classical physics, zero QM)* or `"stem_plus_intro_qm"` *(adds elementary 1st-course QM postulates/bra-ket notation only; still bans second quantization, quantum circuits, many-body/quantum chemistry conventions, and unstated units/norms/subspaces)*. Optional `default_student_background` in gitignored `local_config.yaml` is auto-suppressed back to `"stem_sophomore"` on cross-domain runs.
 
 ---
 
 ## JSON Payload Recipes
 
-### Stage 0 — Pre-HPC / Code-to-Math Gate (R0 with live `--smoke`/`pytest`)
+### Stage 0 — Pre-HPC / Code-to-Math Gate (`code_math_auditor` with live `--smoke`/`pytest`)
 ```json
 {
   "stage": "stage0",
@@ -59,7 +63,7 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
 }
 ```
 
-### Stage 1A — Bounded Baseline-Killer Gate (Round 1 → Diff-Scoped Recheck)
+### Stage 1A — Offline Parallel Blind Science-Validity Trio (Round 1 → Diff-Scoped Recheck)
 ```json
 {
   "stage": "stage1a",
@@ -73,18 +77,19 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
   "stage": "stage1a",
   "mode": "recheck",
   "iteration": 2,
-  "previous_review": "reports/review_stage1a_r1.md",
+  "previous_review": "reports/review_stage1a_round1.md",
   "git_ref": "HEAD~1",
   "report": ["reports/manuscript.tex"],
   "extra_files": ["src/baselines.py", "src/method.py"]
 }
 ```
 
-### Stage 1B — Theory/Limits + Live Web/arXiv Novelty & Strategy (R8 + R9)
+### Stage 1B — Live Web/arXiv Novelty, Strategy & Pivot Red-Team (`supervisor_strategist`)
 ```json
 {
   "stage": "stage1b",
   "report": ["reports/manuscript.tex", "reports/supplement.tex"],
+  "stage1a_ledger": "reports/stage1a_ledger.json",
   "target_venue": "top domain journal",
   "domain": "computational science / physics"
 }
@@ -105,6 +110,23 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
   "report": ["reports/manuscript.tex", "reports/supplement.tex"],
   "protected_requirements": "reports/review_stage2a.md",
   "length_budget": "Main <= 10 pages, <= 5 figs, <= 3 tables; SI <= 15 pages"
+}
+```
+
+### Stage 2A Opt-In Blind Sophomore Derivation Audit (`student_reviewer`, Strict Offline)
+```json
+{
+  "stage": "stage2a",
+  "reviewers": [
+    "structure_narrative",
+    "reproducibility_code",
+    "claims_definitions",
+    "average_reader",
+    "student_reviewer"
+  ],
+  "student_background": "stem_plus_intro_qm",
+  "report": ["reports/manuscript.tex", "reports/supplement.tex"],
+  "reader_report": ["reports/manuscript.pdf", "reports/supplement.pdf"]
 }
 ```
 

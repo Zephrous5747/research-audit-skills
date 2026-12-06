@@ -41,6 +41,21 @@ def _run_workflow_script(script_path: Path, args_dict: dict, fake_agent_fn, monk
         logs.append(f"[PHASE] {name}")
 
     def _agent(prompt=None, schema=None, role=None, type_name="self", workspace="inherit", model=None):
+        if schema is None:
+            history = [prompt or ""]
+
+            async def _session(turn_prompt, turn_schema=None):
+                history.append(turn_prompt or "")
+                return fake_agent_fn(
+                    prompt="\n\n".join(history),
+                    schema=turn_schema,
+                    role=role,
+                    type_name=type_name,
+                    model=model,
+                )
+
+            return _session
+
         async def _coro():
             return fake_agent_fn(prompt=prompt, schema=schema, role=role, type_name=type_name, model=model)
 
@@ -254,11 +269,31 @@ def test_review_panel_stage1_combined_gate_and_r9_required_fields(tmp_path, monk
                 "summary": "Solid",
                 "findings": [],
                 "baseline_verdict": "SOLID_BASELINE",
+                "p0_count": 0,
                 "p0_p1_count": 0,
                 "stage1a_closed": True,
             }
         if "reviewer_id='theory_mechanism_critic'" in prompt:
-            return {"reviewer_id": "theory_mechanism_critic", "reviewer_role": role, "summary": "Ok", "findings": []}
+            return {
+                "reviewer_id": "theory_mechanism_critic",
+                "reviewer_role": role,
+                "summary": "Ok",
+                "findings": [],
+                "theory_verdict": "SOUND_WITHIN_SCOPE",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+            }
+        if "reviewer_id='savings_origin_auditor'" in prompt:
+            return {
+                "reviewer_id": "savings_origin_auditor",
+                "reviewer_role": role,
+                "summary": "Conserved",
+                "findings": [],
+                "savings_origin_ledger": [],
+                "overall_ledger_verdict": "CLEAN_CONSERVED",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+            }
         seen_schemas["r9"] = schema
         return {
             "reviewer_id": "supervisor_strategist",
@@ -333,7 +368,7 @@ def test_review_panel_stage2_prompts_schemas_and_recheck_diff_warning(tmp_path, 
         monkeypatch,
         cwd=tmp_path,
     )
-    # R1 prompt has specimen_openings carve-out; R10 no longer checks Abstract >2 baselines
+    # structure_narrative prompt has specimen_openings carve-out; conciseness_editor no longer checks Abstract >2 baselines
     assert "specimen_openings" in seen["structure_narrative"][0]
     assert "Flag >2 distinct baselines" not in seen["conciseness_editor"][0]
     # Required role deliverables enforced
@@ -427,7 +462,7 @@ def test_review_panel_stage2_review_prompts_and_overlay_injection(tmp_path, monk
         monkeypatch,
         cwd=tmp_path,
     )
-    # Slim Stage 2 default runs the 3 computational-paper audit pillars (R4/R5 decoupled as opt-in)
+    # Slim Stage 2 default runs the 3 computational-paper audit pillars (prose_style/figures_refs_format decoupled as opt-in)
     assert set(seen.keys()) == {
         "structure_narrative",
         "reproducibility_code",
@@ -444,7 +479,7 @@ def test_review_panel_stage2_review_prompts_and_overlay_injection(tmp_path, monk
     assert "Custom lab style prior: use vector EPS." in seen["structure_narrative"]
     assert "Custom lab style prior: use vector EPS." in seen["reproducibility_code"]
     assert "Custom lab style prior: use vector EPS." in seen["conciseness_editor"]
-    # Reviewer 11 (average_reader) checks: flash default, Main+SI only (zero overlay/extra_files/lint), advisory non-blocking
+    # average_reader checks: flash default, Main+SI only (zero overlay/extra_files/lint), advisory non-blocking
     assert seen_models["average_reader"] == "flash"
     assert seen_models["structure_narrative"] == "inherit"
     assert set(seen_schemas["average_reader"]["required"]) >= {
@@ -589,17 +624,17 @@ def test_review_panel_r11_two_pass_and_r1_storyflow_linter(tmp_path, monkeypatch
     )
     assert data["reader_two_pass_active"] is True
 
-    # R1 receives all 3 0-token storyflow cognitive-load buckets
+    # structure_narrative receives all 3 0-token storyflow cognitive-load buckets
     assert len(r1_prompts) == 1
     assert "Math-wall bursts" in r1_prompts[0]
     assert "Symbol-density / working-memory spikes" in r1_prompts[0]
     assert "Long unanchored prose stretches" in r1_prompts[0]
 
-    # R11 ran Pass 1 (Main-only, ZERO SI path or pre-linter) and Pass 2 (Main+SI + frozen Pass 1 notes)
-    r11_calls = [c for c in calls if "Reviewer 11" in c[0]]
-    assert len(r11_calls) == 2
-    p1_role, p1_prompt, p1_schema, p1_model = r11_calls[0]
-    p2_role, p2_prompt, p2_schema, p2_model = r11_calls[1]
+    # average_reader ran Pass 1 (Main-only, ZERO SI path or pre-linter) and Pass 2 (Main+SI + frozen Pass 1 notes)
+    reader_calls = [c for c in calls if "Blind Average Reader" in c[0]]
+    assert len(reader_calls) == 2
+    p1_role, p1_prompt, p1_schema, p1_model = reader_calls[0]
+    p2_role, p2_prompt, p2_schema, p2_model = reader_calls[1]
     assert "Pass 1/2" in p1_role and p1_model == "flash"
     assert "manuscript.tex" in p1_prompt and "supplement.tex" not in p1_prompt
     assert "PRE-LINTER" not in p1_prompt
@@ -610,10 +645,10 @@ def test_review_panel_r11_two_pass_and_r1_storyflow_linter(tmp_path, monkeypatch
     assert "PRE-LINTER" not in p2_prompt
     assert "two_pass_si_audit" in p2_schema["required"]
 
-    r11_out = next(r for r in data["reviews"] if r["reviewer_id"] == "average_reader")
-    assert "pass1_main_only" in r11_out and "two_pass_si_audit" in r11_out
+    reader_out = next(r for r in data["reviews"] if r["reviewer_id"] == "average_reader")
+    assert "pass1_main_only" in reader_out and "two_pass_si_audit" in reader_out
 
-    # Explicit reader_two_pass=False forces single-pass R11 even with >=2 files
+    # Explicit reader_two_pass=False forces single-pass average_reader even with >=2 files
     calls.clear()
     data_1p, _ = _run_workflow_script(
         REVIEW_SCRIPT,
@@ -623,9 +658,9 @@ def test_review_panel_r11_two_pass_and_r1_storyflow_linter(tmp_path, monkeypatch
         cwd=tmp_path,
     )
     assert data_1p["reader_two_pass_active"] is False
-    r11_calls_1p = [c for c in calls if "Reviewer 11" in c[0]]
-    assert len(r11_calls_1p) == 1
-    assert "two_pass_si_audit" not in r11_calls_1p[0][2]["required"]
+    reader_calls_1p = [c for c in calls if "Blind Average Reader" in c[0]]
+    assert len(reader_calls_1p) == 1
+    assert "two_pass_si_audit" not in reader_calls_1p[0][2]["required"]
 
 
 # --- 4. preflight_lint.py Regression Tests (All 6 Fixed Bugs) ---
@@ -727,7 +762,7 @@ def test_agent_skills_standard_compliance_and_links():
     import yaml
 
     skill_mds = sorted(SUITE_ROOT.glob("*/SKILL.md"))
-    assert len(skill_mds) == 5
+    assert len(skill_mds) == 6
     md_link_re = re.compile(r"\[[^\]]+\]\((\.\.?/[^)#]+)")
 
     for smd in skill_mds:
@@ -777,7 +812,7 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
 
     def make_fake(captured: dict):
         def fake_agent(prompt, schema, role, type_name, model):
-            for rid in ("baseline_killer", "theory_mechanism_critic", "supervisor_strategist"):
+            for rid in ("baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist"):
                 if f"reviewer_id='{rid}'" in prompt:
                     captured[rid] = prompt
                     if rid == "baseline_killer":
@@ -787,8 +822,30 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
                             "summary": "ok",
                             "findings": [],
                             "baseline_verdict": "SOLID_BASELINE",
+                            "p0_count": 0,
                             "p0_p1_count": 0,
                             "stage1a_closed": True,
+                        }
+                    if rid == "theory_mechanism_critic":
+                        return {
+                            "reviewer_id": rid,
+                            "reviewer_role": role,
+                            "summary": "ok",
+                            "findings": [],
+                            "theory_verdict": "SOUND_WITHIN_SCOPE",
+                            "p0_count": 0,
+                            "p0_p1_count": 0,
+                        }
+                    if rid == "savings_origin_auditor":
+                        return {
+                            "reviewer_id": rid,
+                            "reviewer_role": role,
+                            "summary": "ok",
+                            "findings": [],
+                            "savings_origin_ledger": [],
+                            "overall_ledger_verdict": "CLEAN_CONSERVED",
+                            "p0_count": 0,
+                            "p0_p1_count": 0,
                         }
                     if rid == "supervisor_strategist":
                         return {
@@ -805,7 +862,6 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
                             },
                             "candidate_pivots": [],
                         }
-                    return {"reviewer_id": rid, "reviewer_role": role, "summary": "ok", "findings": []}
             raise AssertionError(f"Unexpected role {role}")
 
         return fake_agent
@@ -835,7 +891,7 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
     cap_in = {}
     data_in, _ = _run_workflow_script(
         REVIEW_SCRIPT,
-        {"stage": "stage1b", "domain": "quantum chemistry", "report_text": "VQE draft", "skip_pivot_red_team": True},
+        {"stage": "stage1", "domain": "quantum chemistry", "report_text": "VQE draft", "skip_pivot_red_team": True},
         make_fake(cap_in),
         monkeypatch,
         cwd=tmp_path,
@@ -843,6 +899,7 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
     assert data_in["local_overlay_loaded"]["applied"] is True
     assert data_in["local_overlay_loaded"]["skipped_reason"] is None
     assert "Quantum lab sentinel" in cap_in["theory_mechanism_critic"]
+    assert "Quantum lab sentinel" in cap_in["savings_origin_auditor"]
     assert "Quantum lab sentinel" in cap_in["supervisor_strategist"]
     assert "PRX Quantum" in cap_in["supervisor_strategist"]
     assert "quant-ph" in cap_in["supervisor_strategist"]
@@ -973,21 +1030,42 @@ def test_stage0_and_stage1a_evaluator_sanity_and_parity_clauses_loaded(tmp_path,
         }
 
     def fake_stage1a(prompt, schema, role, type_name, model):
-        seen["r7"] = prompt
+        if "reviewer_id='baseline_killer'" in prompt:
+            seen["r7"] = prompt
+            return {
+                "reviewer_id": "baseline_killer",
+                "reviewer_role": role,
+                "summary": "ok",
+                "findings": [],
+                "baseline_verdict": "SOLID_BASELINE",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+                "stage1a_closed": True,
+            }
+        if "reviewer_id='theory_mechanism_critic'" in prompt:
+            seen["r8"] = prompt
+            return {
+                "reviewer_id": "theory_mechanism_critic",
+                "reviewer_role": role,
+                "summary": "ok",
+                "findings": [],
+                "theory_verdict": "SOUND_WITHIN_SCOPE",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+            }
+        seen["r13"] = prompt
         return {
-            "reviewer_id": "baseline_killer",
+            "reviewer_id": "savings_origin_auditor",
             "reviewer_role": role,
             "summary": "ok",
             "findings": [],
-            "baseline_verdict": "SOLID_BASELINE",
+            "savings_origin_ledger": [],
+            "overall_ledger_verdict": "CLEAN_CONSERVED",
+            "p0_count": 0,
             "p0_p1_count": 0,
-            "stage1a_closed": True,
         }
 
     def fake_stage1b(prompt, schema, role, type_name, model):
-        if "reviewer_id='theory_mechanism_critic'" in prompt:
-            seen["r8"] = prompt
-            return {"reviewer_id": "theory_mechanism_critic", "reviewer_role": role, "summary": "ok", "findings": []}
         return {
             "reviewer_id": "supervisor_strategist",
             "reviewer_role": role,
@@ -1008,12 +1086,14 @@ def test_stage0_and_stage1a_evaluator_sanity_and_parity_clauses_loaded(tmp_path,
     _run_workflow_script(REVIEW_SCRIPT, {"stage": "stage1b", "report_text": "Benchmark spec"}, fake_stage1b, monkeypatch, cwd=tmp_path)
 
     for phrase in ("Ground-Truth / Oracle Solvability", "Null/Empty-Model", "Monotonicity / Garbage-Padding", "Zero-Leakage & Denominator"):
-        assert phrase in seen["r0"], f"Reviewer 0 prompt missing Stage 0 probe: {phrase}"
-    for phrase in ("Interaction & input parity", "ground truth / an oracle-initialized solver", "Objective–proxy alignment"):
-        assert phrase in seen["r7"], f"Reviewer 7 prompt missing Stage 1A check: {phrase}"
+        assert phrase in seen["r0"], f"code_math_auditor prompt missing Stage 0 probe: {phrase}"
+    for phrase in ("Interaction & input parity", "Objective–proxy alignment", "DO NOT REPORT"):
+        assert phrase in seen["r7"], f"baseline_killer prompt missing Stage 1A check: {phrase}"
     for stripped in ("unshared beats shared", "magnitude-sorted ordering"):
-        assert stripped not in seen["r7"], f"Reviewer 7 prompt still contains stripped domain-specific hint: {stripped}"
-    assert "Objective-proxy alignment" in seen["r8"], "Reviewer 8 prompt missing Stage 1B objective-proxy alignment check"
+        assert stripped not in seen["r7"], f"baseline_killer prompt still contains stripped domain-specific hint: {stripped}"
+    assert "MATHEMATICAL PROOF SOUNDNESS" in seen["r8"], "theory_mechanism_critic prompt missing Stage 1A mathematical proof focus"
+    assert "DO NOT REPORT" in seen["r8"], "theory_mechanism_critic prompt missing exclusion fence"
+    assert "Clairvoyant / Oracle Budget Leaks" in seen["r13"], "savings_origin_auditor prompt missing Flash-proof Bucket 3 scan"
 
 
 # --- 7. Offline Prior-Art Brief Guard & Retrospective cutoff_year ---
@@ -1173,7 +1253,7 @@ def test_screen_idea_offline_search_status_guard_and_cutoff_year(tmp_path, monke
     assert data["screen_gate"]["recommendation"] == "PROCEED_TO_PROTOTYPE"
 
 
-# --- 8. Stage 1A 4-Tier R7 Calibration & Fail-Closed P0 Escalation ---
+# --- 8. Stage 1A 4-Tier baseline_killer Calibration & Fail-Closed P0 Escalation ---
 
 
 def test_review_panel_stage1a_four_tier_verdict_and_p0_escalation(tmp_path, monkeypatch):
@@ -1206,19 +1286,20 @@ def test_review_panel_stage1a_four_tier_verdict_and_p0_escalation(tmp_path, monk
 
     data_a, _ = _run_workflow_script(
         REVIEW_SCRIPT,
-        {"stage": "stage1a", "report_text": "Strong Discovery paper with table typo"},
+        {"stage": "stage1a", "reviewers": ["baseline_killer"], "report_text": "Strong Discovery paper with table typo"},
         fake_parity_only,
         monkeypatch,
         cwd=tmp_path,
     )
     assert "Severity, Materiality & Scope Calibration" in seen_prompt["r7"]
-    assert "Role Boundary vs. Reviewers 8 & 2" in seen_prompt["r7"]
+    assert "DO NOT REPORT" in seen_prompt["r7"]
     g_a = data_a["stage1a_gate"]
     assert g_a["baseline_verdict"] == "MECHANISM_SOLID_PARITY_FIX_NEEDED"
+    assert g_a["composite_verdict"] == "PASS_WITH_SCOPE_TRIM"
     assert g_a["p0_count"] == 0 and g_a["p0_p1_count"] == 1
     assert g_a["closed"] is False
     assert g_a["can_advance_to_stage1b"] is True
-    assert "ADVANCE_TO_STAGE1B_WITH_LOCAL_FIXES" in g_a["next_action"]
+    assert "PASS_WITH_SCOPE_TRIM" in g_a["next_action"]
 
     # (B) Fail-closed escalation: MECHANISM_SOLID_PARITY_FIX_NEEDED with p0_count>0 escalates to HANDICAPPED_BASELINE_RERUN_REQUIRED
     def fake_inconsistent_p0(prompt, schema, role, type_name, model):
@@ -1235,13 +1316,14 @@ def test_review_panel_stage1a_four_tier_verdict_and_p0_escalation(tmp_path, monk
 
     data_b, logs_b = _run_workflow_script(
         REVIEW_SCRIPT,
-        {"stage": "stage1a", "report_text": "Leaky benchmark"},
+        {"stage": "stage1a", "reviewers": ["baseline_killer"], "report_text": "Leaky benchmark"},
         fake_inconsistent_p0,
         monkeypatch,
         cwd=tmp_path,
     )
     g_b = data_b["stage1a_gate"]
     assert g_b["baseline_verdict"] == "HANDICAPPED_BASELINE_RERUN_REQUIRED"
+    assert g_b["composite_verdict"] == "HARD_BLOCK_COLLAPSED"
     assert g_b["can_advance_to_stage1b"] is False
     assert any("STAGE1A_VERDICT_GUARD" in line for line in logs_b)
 
@@ -1342,9 +1424,9 @@ def test_export_panel_cross_host_cli_and_gate(tmp_path):
         out_dir,
         cwd=tmp_path,
     )
-    assert manifest["agent_count"] == 3
+    assert manifest["agent_count"] == 4
     ids = [a["id"] for a in manifest["agents"]]
-    assert ids == ["baseline_killer", "theory_mechanism_critic", "supervisor_strategist"]
+    assert ids == ["baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist"]
     for a in manifest["agents"]:
         assert (out_dir / a["prompt_file"]).is_file()
         assert (out_dir / a["schema_file"]).is_file()
@@ -1723,7 +1805,703 @@ def test_idea_loop_day1_pilot_fail_closed_stage0_stage1a_and_exhausted(tmp_path,
     assert len(data_b["graveyard"]) == 2
 
 
+def test_student_reviewer_opt_in_strict_offline_blinding_and_backgrounds(tmp_path, monkeypatch):
+    # Setup lab overlay with default_student_background = stem_plus_intro_qm
+    overlay_dir = tmp_path / ".agents" / "skills"
+    overlay_dir.mkdir(parents=True)
+    (overlay_dir / "local_config.yaml").write_text(
+        'default_domain: "quantum chemistry / quantum algorithms"\n'
+        'default_student_background: "stem_plus_intro_qm"\n',
+        encoding="utf-8",
+    )
+    (overlay_dir / "local_overlay.md").write_text("SECRET_LAB_PRIOR_SENTINEL\n", encoding="utf-8")
+
+    main_tex = tmp_path / "manuscript.tex"
+    si_tex = tmp_path / "supplement.tex"
+    main_pdf = tmp_path / "manuscript.pdf"
+    extra_code = tmp_path / "solver.py"
+    main_tex.write_text("We write $H|\\psi\\rangle = E|\\psi\\rangle$.\n", encoding="utf-8")
+    si_tex.write_text("Appendix derivation.\n", encoding="utf-8")
+    main_pdf.write_bytes(b"%PDF-1.4\n")
+    extra_code.write_text("try:\n    x = 1\nexcept:\n    pass\n", encoding="utf-8")
+
+    captured = {}
+
+    def fake_agent(prompt, schema, role, type_name, model):
+        captured["prompt"] = prompt
+        captured["schema"] = schema
+        captured["role"] = role
+        captured["type_name"] = type_name
+        captured["model"] = model
+        return {
+            "reviewer_id": "student_reviewer",
+            "reviewer_role": role,
+            "summary": "Found one broken sign and one undefined norm.",
+            "self_containment_summary": "Mostly clear except Eq. (4) sign and norm definition.",
+            "undefined_or_ambiguous_symbols": [
+                {
+                    "symbol_or_term": "||H||",
+                    "first_location": "Sec. II, Eq. (2)",
+                    "what_is_missing": "norm_or_convention",
+                    "blocking_question": "Is ||H|| the spectral, Frobenius, or 1-norm?",
+                }
+            ],
+            "derivation_breaks": [
+                {
+                    "location": "Sec. II, Eq. (3) -> Eq. (4)",
+                    "break_type": "broken_algebra_or_sign",
+                    "lhs_to_rhs_quote": "-[A,B] = [A,B]",
+                    "exact_gap_or_error": "Sign flipped when reversing commutator order.",
+                    "what_is_needed_to_verify": "Fix sign or show [A,B]=0.",
+                }
+            ],
+            # Advisory reviewer must NOT auto-block stage_gate even with essential finding
+            "findings": [
+                {
+                    "priority": "essential",
+                    "category": "derivation_break",
+                    "location": "Eq. (4)",
+                    "issue": "Sign flip",
+                    "why_it_matters": "Invalidates bound",
+                    "author_question_or_placeholder": "[AUTHOR: verify sign in Eq. (4)]",
+                }
+            ],
+        }
+
+    # 1. Opt-in via reviewers with agent_type="self" (must stay hard-pinned to offline "research"!)
+    data_in_domain, _ = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {
+            "stage": "stage2a",
+            "reviewers": ["student_reviewer"],
+            "agent_type": "self",
+            "domain": "quantum chemistry / variational eigensolvers",
+            "target_venue": "PRX Quantum",
+            "report": [str(main_tex), str(si_tex)],
+            "reader_report": [str(main_pdf)],
+            "extra_files": [str(extra_code)],
+        },
+        fake_agent,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    assert captured["type_name"] == "research"
+    assert captured["model"] == "inherit"
+    assert data_in_domain["reviewer_agent_types"]["student_reviewer"] == "research"
+    assert data_in_domain["student_background"] == "stem_plus_intro_qm"
+    assert data_in_domain["stage_gate"]["ready_to_advance"] is True
+    assert data_in_domain["stage_gate"]["total_p0_p1_count"] == 0
+    # Strict blinding checks: no domain/venue/overlay/code/lint/PDF
+    p = captured["prompt"]
+    assert "STRICT OFFLINE / NO-INTERNET RULE" in p
+    assert "domain intentionally withheld" in p
+    assert "variational eigensolvers" not in p
+    assert "Research domain: quantum" not in p
+    assert "PRX Quantum" not in p
+    assert "SECRET_LAB_PRIOR_SENTINEL" not in p
+    assert "solver.py" not in p
+    assert "manuscript.pdf" not in p
+    assert "manuscript.tex" in p and "supplement.tex" in p
+    assert "Dirac bra-ket notation" in p
+    assert "Second quantization" in p
+    assert set(captured["schema"]["required"]) >= {
+        "self_containment_summary",
+        "undefined_or_ambiguous_symbols",
+        "derivation_breaks",
+    }
+
+    # 2. Cross-domain run auto-suppresses local_config's default_student_background -> "stem_sophomore"
+    data_cross, _ = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {
+            "stage": "stage2a",
+            "reviewers": ["student_reviewer"],
+            "domain": "astrophysics / exoplanet radial-velocity",
+            "student_model": "pro",
+            "report": [str(main_tex)],
+        },
+        fake_agent,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    assert data_cross["student_background"] == "stem_sophomore"
+    assert captured["model"] == "pro"
+    assert "Dirac bra-ket notation" not in captured["prompt"]
+    assert "FIRST 2 YEARS OF UNDERGRADUATE STEM ONLY" in captured["prompt"]
+
+    # 3. Export bridge keeps student_reviewer strictly offline and advisory in gate
+    spec = importlib.util.spec_from_file_location("export_panel_mod", str(SUITE_ROOT / "scripts" / "export_panel.py"))
+    exp_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(exp_mod)
+    out_dir = tmp_path / "exported_student"
+    manifest = exp_mod.export_prompts(
+        "review",
+        {
+            "stage": "stage2a",
+            "reviewers": ["student_reviewer"],
+            "agent_type": "self",
+            "report": [str(main_tex)],
+            "student_background": "stem_sophomore",
+        },
+        out_dir,
+        cwd=tmp_path,
+    )
+    assert manifest["agent_count"] == 1
+    assert manifest["agents"][0]["id"] == "student_reviewer"
+    assert manifest["agents"][0]["requires_web_search"] is False
+    assert manifest["agents"][0]["forbid_web_search"] is True
+    assert manifest["agents"][0]["recommended_model"] == "inherit"
+    gate = exp_mod.evaluate_gate(
+        "stage2a",
+        [
+            {
+                "reviewer_id": "student_reviewer",
+                "findings": [{"priority": "essential", "issue": "Sign flip"}],
+            }
+        ],
+    )
+    assert gate["ready_to_advance"] is True
+    assert gate["total_p0_p1_count"] == 0
+
+    # 4. Invalid student_background fails loud
+    with pytest.raises(ValueError, match="Unsupported student_background"):
+        _run_workflow_script(
+            REVIEW_SCRIPT,
+            {
+                "stage": "stage2a",
+                "reviewers": ["student_reviewer"],
+                "student_background": "phd_specialist",
+                "report": [str(main_tex)],
+            },
+            fake_agent,
+            monkeypatch,
+            cwd=tmp_path,
+        )
 
 
 
 
+
+
+
+
+
+# --- 10. Stage 1A Parallel Blind Trio, SAVINGS_ORIGIN_SCHEMA & Composite Gate ---
+
+
+def test_stage1a_savings_origin_schema_exclusion_fences_and_composite_gate(tmp_path, monkeypatch):
+    # 1. Verify AST-level SAVINGS_ORIGIN_SCHEMA and standalone skill frontmatter compliance
+    src = REVIEW_SCRIPT.read_text(encoding="utf-8")
+    compile(src, str(REVIEW_SCRIPT), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    tree = ast.parse(src)
+    so_assigns = [
+        n
+        for n in tree.body
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SAVINGS_ORIGIN_SCHEMA" for t in n.targets)
+    ]
+    assert len(so_assigns) == 1
+    so_skill = SUITE_ROOT / "savings-origin-audit" / "SKILL.md"
+    assert so_skill.is_file()
+    so_text = so_skill.read_text(encoding="utf-8")
+    fm = so_text.split("---", 2)[1]
+    assert "name: savings-origin-audit" in fm
+    # Frontmatter description must stay strictly under the 1,024-char Agent Skills cap
+    assert len(fm) < 1024
+
+    # 2. Case A — PASS_WITH_SCOPE_TRIM (Honest mixed-origin paper: savings_origin_auditor SCOPED_MIXED_ORIGIN with surviving wedge,
+    #    theory_mechanism_critic LOCAL_THEORY_GAPS p0=0, even if baseline_killer flags localized P0/P1 -> allows Stage 1B and anchors supervisor_strategist!)
+    seen_prompts = {}
+    seen_schemas = {}
+
+    def fake_mixed_origin(prompt, schema, role, type_name, model):
+        if "reviewer_id='baseline_killer'" in prompt:
+            seen_prompts["r7"] = prompt
+            seen_schemas["r7"] = schema
+            return {
+                "reviewer_id": "baseline_killer",
+                "reviewer_role": role,
+                "summary": "Localized missing 2x2 cell on largest size.",
+                "findings": [
+                    {
+                        "priority": "essential",
+                        "category": "P0_missing_cell",
+                        "location": "Table 2",
+                        "issue": "Missing IG-SE-CS cell on 16q CAS",
+                        "why_it_matters": "Isolates sharing vs splitting",
+                        "author_question_or_placeholder": "[AUTHOR: add cell]",
+                    }
+                ],
+                "baseline_verdict": "HANDICAPPED_BASELINE_RERUN_REQUIRED",
+                "p0_count": 1,
+                "p0_p1_count": 1,
+                "stage1a_closed": False,
+            }
+        if "reviewer_id='theory_mechanism_critic'" in prompt:
+            seen_prompts["r8"] = prompt
+            seen_schemas["r8"] = schema
+            return {
+                "reviewer_id": "theory_mechanism_critic",
+                "reviewer_role": role,
+                "summary": "Core inequalities mathematically valid; localized asymptotic caveat.",
+                "findings": [
+                    {
+                        "priority": "essential",
+                        "category": "scaling_caveat",
+                        "location": "Sec 4.1",
+                        "issue": "Static library degrades at 16q",
+                        "why_it_matters": "Asymptotic scope",
+                        "author_question_or_placeholder": "[AUTHOR: scope claim]",
+                    }
+                ],
+                "theory_verdict": "LOCAL_THEORY_GAPS",
+                "p0_count": 0,
+                "p0_p1_count": 1,
+            }
+        if "reviewer_id='savings_origin_auditor'" in prompt:
+            seen_prompts["r13"] = prompt
+            seen_schemas["r13"] = schema
+            return {
+                "reviewer_id": "savings_origin_auditor",
+                "reviewer_role": role,
+                "summary": "2x STO-3G sharing+splitting and 4.8x untied rho=0.1 survive; 18.6x tie-cap needs scope trim.",
+                "findings": [],
+                "savings_origin_ledger": [
+                    {
+                        "claim": "2.1x exact-selection shot reduction on 8-14q STO-3G",
+                        "origin_buckets": {
+                            "bucket1_mechanism_A": "Shared FC grouping + convex splitting",
+                            "bucket2_compromise_B": "None at rho=0",
+                            "bucket2_compromise_class": "none",
+                            "bucket3_second_ledger_C": "FW solver + cov RAM + readout CZ (all disclosed in Sec 4.3)",
+                            "bucket3_ledger_class": "C1_shrinks_gain",
+                        },
+                        "paid_or_compromised_budget": "96-117 s FW + ~30 GB RAM on 16q CAS; 6.9-44.2 CZ",
+                        "disclosed_and_scoped": True,
+                        "disclosure_evidence": "Sec 4.3 and Table 2",
+                        "residual_survival": "SURVIVES_IN_SCOPED_REGIME",
+                    },
+                    {
+                        "claim": "18.6x cumulative trajectory savings at rho=0.1",
+                        "origin_buckets": {
+                            "bucket1_mechanism_A": "None",
+                            "bucket2_compromise_B": "Relaxed exact argmax -> 90%-argmax (4.8x untied, preserves exact iterations)",
+                            "bucket2_compromise_class": "B1_bounded_disclosed",
+                            "bucket3_second_ledger_C": "Exact symmetry ties hit 10^10 cap at rho=0",
+                            "bucket3_ledger_class": "C1_shrinks_gain",
+                        },
+                        "paid_or_compromised_budget": "10% local gradient slack + cap-amplified denominator",
+                        "disclosed_and_scoped": True,
+                        "disclosure_evidence": "Sec 4.2 notes 94% cap share and 4.8x untied",
+                        "residual_survival": "SHRINKS_MATERIALLY",
+                    },
+                ],
+                "overall_ledger_verdict": "SCOPED_MIXED_ORIGIN",
+                "p0_count": 0,
+                "p0_p1_count": 1,
+            }
+        if "reviewer_id='supervisor_strategist'" in prompt:
+            seen_prompts["r9"] = prompt
+            return {
+                "reviewer_id": "supervisor_strategist",
+                "reviewer_role": role,
+                "summary": "Novelty anchored to surviving 2.1x STO-3G + 4.8x untied B1 wedge.",
+                "findings": [],
+                "live_search_status": "searched_live",
+                "novelty_assessment": {
+                    "novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR",
+                    "target_venue_bar_analysis": "Solid scoped contribution",
+                    "irreducible_new_idea": "Shared convex splitting + bounded rho-stopping",
+                    "contributions": [],
+                },
+                "candidate_pivots": [],
+            }
+        raise AssertionError(f"Unexpected reviewer: {role}")
+
+    data_mixed, logs_mixed = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {"stage": "stage1", "report_text": "Honest mixed-origin manuscript", "skip_pivot_red_team": True},
+        fake_mixed_origin,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    # Schema & exclusion-fence verification
+    assert set(seen_schemas["r13"]["required"]) >= {"savings_origin_ledger", "overall_ledger_verdict", "p0_count", "p0_p1_count"}
+    assert set(seen_schemas["r8"]["required"]) >= {"theory_verdict", "p0_count", "p0_p1_count"}
+    assert "DO NOT REPORT" in seen_prompts["r7"]
+    assert "DO NOT REPORT" in seen_prompts["r8"]
+    assert "DO NOT REPORT" in seen_prompts["r13"]
+    for scan_phrase in (
+        "Clairvoyant / Oracle Budget Leaks",
+        "Arbitrary-Cap / Invalid-Metric Denominators",
+        "Unamortized Upstream / Offline / Secondary Budgets",
+        'Anti-"Honesty Penalty"',
+        "Confession != Exemption",
+        'Unverified External `"See SI"` Pointers Are NOT Disclosed',
+        "Evaluate `residual_survival` Against a Non-Handicapped Baseline",
+    ):
+        assert scan_phrase in seen_prompts["r13"], f"savings_origin_auditor missing mandatory clause: {scan_phrase}"
+    assert "mathematically false as written" in seen_prompts["r8"]
+    assert "unfixable" not in seen_prompts["r8"].lower()
+    # Blindness check: Stage 1A trio never sees each other's outputs; supervisor_strategist receives verified residual_survival ledger
+    assert "SURVIVES_IN_SCOPED_REGIME" not in seen_prompts["r7"]
+    assert "SURVIVES_IN_SCOPED_REGIME" not in seen_prompts["r8"]
+    assert "SURVIVES_IN_SCOPED_REGIME" in seen_prompts["r9"]
+    assert "SCOPED_MIXED_ORIGIN" in seen_prompts["r9"]
+    assert any("Stage 1B Anchoring" in ln for ln in logs_mixed)
+    # Composite gate verdict = PASS_WITH_SCOPE_TRIM (honest mixed-origin paper clears Stage 1A -> Stage 1B!)
+    g_mixed = data_mixed["stage1a_gate"]
+    assert g_mixed["composite_verdict"] == "PASS_WITH_SCOPE_TRIM"
+    assert g_mixed["savings_origin_verdict"] == "SCOPED_MIXED_ORIGIN"
+    assert g_mixed["can_advance_to_stage1b"] is True
+    assert g_mixed["closed"] is False
+
+    # 3. Case B — HARD_BLOCK_COLLAPSED via savings_origin_auditor COLLAPSED_OR_NET_NEGATIVE (even with guard firing on mislabeled verdict)
+    def fake_collapsed_r13(prompt, schema, role, type_name, model):
+        if "reviewer_id='baseline_killer'" in prompt:
+            return {
+                "reviewer_id": "baseline_killer",
+                "reviewer_role": role,
+                "summary": "Zero baselines",
+                "findings": [],
+                "baseline_verdict": "HANDICAPPED_BASELINE_RERUN_REQUIRED",
+                "p0_count": 2,
+                "p0_p1_count": 2,
+                "stage1a_closed": False,
+            }
+        if "reviewer_id='theory_mechanism_critic'" in prompt:
+            return {
+                "reviewer_id": "theory_mechanism_critic",
+                "reviewer_role": role,
+                "summary": "Broken GRPO objective",
+                "findings": [],
+                # Deliberately test THEORY_VERDICT_GUARD: non-invalid label with p0_count=1 escalates to FUNDAMENTALLY_INVALID
+                "theory_verdict": "LOCAL_THEORY_GAPS",
+                "p0_count": 1,
+                "p0_p1_count": 1,
+            }
+        return {
+            "reviewer_id": "savings_origin_auditor",
+            "reviewer_role": role,
+            "summary": "75,200 hidden source evals spent to save 8,900 target evals.",
+            "findings": [],
+            "savings_origin_ledger": [
+                {
+                    "claim": "17% pre-training speedup (~8,900 evals saved)",
+                    "origin_buckets": {
+                        "bucket1_mechanism_A": "none",
+                        "bucket2_compromise_B": "none",
+                        "bucket2_compromise_class": "none",
+                        "bucket3_second_ledger_C": "75,200 uncounted source evaluations",
+                        "bucket3_ledger_class": "C2_exceeds_or_inverts_gain",
+                    },
+                    "paid_or_compromised_budget": "75,200 circuit evaluations (net -66,300 loss)",
+                    "disclosed_and_scoped": False,
+                    "disclosure_evidence": "Omitted from Sec 3.2 speedup calculation",
+                    "residual_survival": "COLLAPSES_OR_NET_NEGATIVE",
+                }
+            ],
+            # Deliberately test SAVINGS_ORIGIN_VERDICT_GUARD: all rows collapsed escalates to COLLAPSED_OR_NET_NEGATIVE
+            "overall_ledger_verdict": "SCOPED_MIXED_ORIGIN",
+            "p0_count": 0,
+            "p0_p1_count": 1,
+        }
+
+    data_col, logs_col = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {"stage": "stage1a", "report_text": "Net-negative hidden-budget paper"},
+        fake_collapsed_r13,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    g_col = data_col["stage1a_gate"]
+    assert g_col["composite_verdict"] == "HARD_BLOCK_COLLAPSED"
+    assert g_col["savings_origin_verdict"] == "COLLAPSED_OR_NET_NEGATIVE"
+    assert g_col["theory_verdict"] == "FUNDAMENTALLY_INVALID"
+    assert g_col["can_advance_to_stage1b"] is False
+    assert g_col["closed"] is False
+    assert any("SAVINGS_ORIGIN_VERDICT_GUARD" in ln for ln in logs_col)
+    assert any("THEORY_VERDICT_GUARD" in ln for ln in logs_col)
+
+    # 3b. Case B2 — Undisclosed B2/C2 row with p0_count=0 and SHRINKS_MATERIALLY triggers guard -> p0 >= 1 & HARD_BLOCK_COLLAPSED
+    def fake_undisclosed_guard(prompt, schema, role, type_name, model):
+        if "reviewer_id='baseline_killer'" in prompt:
+            return {
+                "reviewer_id": "baseline_killer",
+                "reviewer_role": role,
+                "summary": "Ok",
+                "findings": [],
+                "baseline_verdict": "SOLID_BASELINE",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+                "stage1a_closed": True,
+            }
+        if "reviewer_id='theory_mechanism_critic'" in prompt:
+            return {
+                "reviewer_id": "theory_mechanism_critic",
+                "reviewer_role": role,
+                "summary": "Ok",
+                "findings": [],
+                "theory_verdict": "SOUND_WITHIN_SCOPE",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+            }
+        return {
+            "reviewer_id": "savings_origin_auditor",
+            "reviewer_role": role,
+            "summary": "Omitted SI classical budget",
+            "findings": [],
+            "savings_origin_ledger": [
+                {
+                    "claim": "2x saving",
+                    "origin_buckets": {
+                        "bucket1_mechanism_A": "Shared grouping",
+                        "bucket2_compromise_B": "none",
+                        "bucket2_compromise_class": "none",
+                        "bucket3_second_ledger_C": "Unprovided SI classical solver cost",
+                        "bucket3_ledger_class": "C2_exceeds_or_inverts_gain",
+                    },
+                    "paid_or_compromised_budget": "Omitted from provided text",
+                    "disclosed_and_scoped": False,
+                    "disclosure_evidence": "Bare see SI pointer only",
+                    "residual_survival": "SHRINKS_MATERIALLY",
+                }
+            ],
+            "overall_ledger_verdict": "SCOPED_MIXED_ORIGIN",
+            "p0_count": 0,
+            "p0_p1_count": 1,
+        }
+
+    data_ug, logs_ug = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {"stage": "stage1a", "report_text": "Redacted SI paper"},
+        fake_undisclosed_guard,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    g_ug = data_ug["stage1a_gate"]
+    assert g_ug["savings_origin_p0_count"] >= 1
+    assert g_ug["savings_origin_verdict"] == "COLLAPSED_OR_NET_NEGATIVE"
+    assert g_ug["composite_verdict"] == "HARD_BLOCK_COLLAPSED"
+    assert any("undisclosed B2/C2/collapsed" in ln for ln in logs_ug)
+
+    # 3c. Case B3 — SCOPED_MIXED_ORIGIN with a surviving wedge BUT savings_origin_p0_count > 0 (e.g., redacted
+    # hidden second ledgers) MUST still hard-block Stage 1B (never slip into PASS_WITH_SCOPE_TRIM).
+    def fake_r13_p0_with_surviving_wedge(prompt, schema, role, type_name, model):
+        if "reviewer_id='baseline_killer'" in prompt:
+            return {
+                "reviewer_id": "baseline_killer",
+                "reviewer_role": role,
+                "summary": "Missing parity",
+                "findings": [],
+                "baseline_verdict": "HANDICAPPED_BASELINE_RERUN_REQUIRED",
+                "p0_count": 3,
+                "p0_p1_count": 3,
+                "stage1a_closed": False,
+            }
+        if "reviewer_id='theory_mechanism_critic'" in prompt:
+            return {
+                "reviewer_id": "theory_mechanism_critic",
+                "reviewer_role": role,
+                "summary": "Local gaps",
+                "findings": [],
+                "theory_verdict": "LOCAL_THEORY_GAPS",
+                "p0_count": 0,
+                "p0_p1_count": 2,
+            }
+        return {
+            "reviewer_id": "savings_origin_auditor",
+            "reviewer_role": role,
+            "summary": "Core mechanism survives but classical/hardware ledgers redacted",
+            "findings": [
+                {
+                    "category": "bucket3_omitted_ledger",
+                    "priority": "essential",
+                    "location": "Main",
+                    "issue": "Classical & hardware ledgers deferred to unprovided SI",
+                    "suggested_fix": "Provide costs inline",
+                    "author_question_or_placeholder": "[AUTHOR: report costs]",
+                }
+            ],
+            "savings_origin_ledger": [
+                {
+                    "claim": "2x fixed-state saving",
+                    "origin_buckets": {
+                        "bucket1_mechanism_A": "Shared contexts",
+                        "bucket2_compromise_B": "none",
+                        "bucket2_compromise_class": "none",
+                        "bucket3_second_ledger_C": "Unprovided SI classical ledger",
+                        "bucket3_ledger_class": "C1_shrinks_gain",
+                    },
+                    "paid_or_compromised_budget": "Omitted classical time/RAM",
+                    "disclosed_and_scoped": False,
+                    "disclosure_evidence": "Bare 'see SI' with no SI provided",
+                    "residual_survival": "SURVIVES_IN_SCOPED_REGIME",
+                }
+            ],
+            "overall_ledger_verdict": "SCOPED_MIXED_ORIGIN",
+            "p0_count": 3,
+            "p0_p1_count": 6,
+        }
+
+    data_redacted, _ = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {"stage": "stage1a", "report_text": "Redacted clone with surviving core wedge"},
+        fake_r13_p0_with_surviving_wedge,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    g_redacted = data_redacted["stage1a_gate"]
+    assert g_redacted["savings_origin_verdict"] == "SCOPED_MIXED_ORIGIN"
+    assert g_redacted["savings_origin_p0_count"] == 3
+    assert g_redacted["composite_verdict"] == "HARD_BLOCK_COLLAPSED"
+    assert g_redacted["can_advance_to_stage1b"] is False
+
+    # 4. Case C — CLEAN_PASS when all Stage 1A reviewers clear with 0 P0/P1 and CLEAN_CONSERVED
+    def fake_clean(prompt, schema, role, type_name, model):
+        if "reviewer_id='baseline_killer'" in prompt:
+            return {
+                "reviewer_id": "baseline_killer",
+                "reviewer_role": role,
+                "summary": "Solid",
+                "findings": [],
+                "baseline_verdict": "SOLID_BASELINE",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+                "stage1a_closed": True,
+            }
+        if "reviewer_id='theory_mechanism_critic'" in prompt:
+            return {
+                "reviewer_id": "theory_mechanism_critic",
+                "reviewer_role": role,
+                "summary": "Sound",
+                "findings": [],
+                "theory_verdict": "SOUND_WITHIN_SCOPE",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+            }
+        return {
+            "reviewer_id": "savings_origin_auditor",
+            "reviewer_role": role,
+            "summary": "Clean conserved gain",
+            "findings": [],
+            "savings_origin_ledger": [
+                {
+                    "claim": "4x variance reduction",
+                    "origin_buckets": {
+                        "bucket1_mechanism_A": "Exact symmetry block diagonalization",
+                        "bucket2_compromise_B": "none",
+                        "bucket2_compromise_class": "none",
+                        "bucket3_second_ledger_C": "none",
+                        "bucket3_ledger_class": "none",
+                    },
+                    "paid_or_compromised_budget": "O(N) negligible classical overhead",
+                    "disclosed_and_scoped": True,
+                    "disclosure_evidence": "Table 1",
+                    "residual_survival": "SURVIVES_IN_SCOPED_REGIME",
+                }
+            ],
+            "overall_ledger_verdict": "CLEAN_CONSERVED",
+            "p0_count": 0,
+            "p0_p1_count": 0,
+        }
+
+    data_clean, _ = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {"stage": "stage1a", "report_text": "Clean paper"},
+        fake_clean,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    g_clean = data_clean["stage1a_gate"]
+    assert g_clean["composite_verdict"] == "CLEAN_PASS"
+    assert g_clean["closed"] is True
+    assert g_clean["can_advance_to_stage1b"] is True
+
+    # 5. Standalone stage1b honors explicit stage1a_ledger forwarding into supervisor_strategist
+    seen_s1b = {}
+
+    def fake_s1b(prompt, schema, role, type_name, model):
+        seen_s1b["r9"] = prompt
+        return {
+            "reviewer_id": "supervisor_strategist",
+            "reviewer_role": role,
+            "summary": "ok",
+            "findings": [],
+            "live_search_status": "searched_live",
+            "novelty_assessment": {
+                "novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR",
+                "target_venue_bar_analysis": "ok",
+                "irreducible_new_idea": "ok",
+                "contributions": [],
+            },
+            "candidate_pivots": [],
+        }
+
+    _run_workflow_script(
+        REVIEW_SCRIPT,
+        {
+            "stage": "stage1b",
+            "report_text": "Draft",
+            "stage1a_ledger": "Overall Ledger Verdict (savings_origin_auditor): SCOPED_MIXED_ORIGIN — 2.1x survives on STO-3G",
+            "skip_pivot_red_team": True,
+        },
+        fake_s1b,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    assert "SCOPED_MIXED_ORIGIN — 2.1x survives on STO-3G" in seen_s1b["r9"]
+
+    # 6. export_panel.py composite Stage 1A gate mirrors PASS_WITH_SCOPE_TRIM vs HARD_BLOCK_COLLAPSED
+    spec = importlib.util.spec_from_file_location("export_panel_stage1a", str(SUITE_ROOT / "scripts" / "export_panel.py"))
+    ep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ep)
+    g_exp_trim = ep.evaluate_gate(
+        "stage1a",
+        [
+            {"reviewer_id": "baseline_killer", "baseline_verdict": "HANDICAPPED_BASELINE_RERUN_REQUIRED", "p0_count": 1, "p0_p1_count": 1},
+            {"reviewer_id": "theory_mechanism_critic", "theory_verdict": "LOCAL_THEORY_GAPS", "p0_count": 0, "p0_p1_count": 1},
+            {
+                "reviewer_id": "savings_origin_auditor",
+                "overall_ledger_verdict": "SCOPED_MIXED_ORIGIN",
+                "p0_count": 0,
+                "p0_p1_count": 1,
+                "savings_origin_ledger": [{"residual_survival": "SURVIVES_IN_SCOPED_REGIME"}],
+            },
+        ],
+    )
+    assert g_exp_trim["stage1a_composite_gate"]["composite_verdict"] == "PASS_WITH_SCOPE_TRIM"
+    assert g_exp_trim["stage1a_composite_gate"]["can_advance_to_stage1b"] is True
+
+    g_exp_block = ep.evaluate_gate(
+        "stage1a",
+        [
+            {"reviewer_id": "baseline_killer", "baseline_verdict": "SOLID_BASELINE", "p0_count": 0, "p0_p1_count": 0},
+            {"reviewer_id": "theory_mechanism_critic", "theory_verdict": "SOUND_WITHIN_SCOPE", "p0_count": 0, "p0_p1_count": 0},
+            {
+                "reviewer_id": "savings_origin_auditor",
+                "overall_ledger_verdict": "COLLAPSED_OR_NET_NEGATIVE",
+                "p0_count": 1,
+                "p0_p1_count": 1,
+                "savings_origin_ledger": [{"residual_survival": "COLLAPSES_OR_NET_NEGATIVE"}],
+            },
+        ],
+    )
+    assert g_exp_block["stage1a_composite_gate"]["composite_verdict"] == "HARD_BLOCK_COLLAPSED"
+    assert g_exp_block["stage1a_composite_gate"]["can_advance_to_stage1b"] is False
+
+    g_exp_r13_p0 = ep.evaluate_gate(
+        "stage1a",
+        [
+            {"reviewer_id": "baseline_killer", "baseline_verdict": "HANDICAPPED_BASELINE_RERUN_REQUIRED", "p0_count": 3, "p0_p1_count": 3},
+            {"reviewer_id": "theory_mechanism_critic", "theory_verdict": "LOCAL_THEORY_GAPS", "p0_count": 0, "p0_p1_count": 2},
+            {
+                "reviewer_id": "savings_origin_auditor",
+                "overall_ledger_verdict": "SCOPED_MIXED_ORIGIN",
+                "p0_count": 3,
+                "p0_p1_count": 6,
+                "savings_origin_ledger": [{"residual_survival": "SURVIVES_IN_SCOPED_REGIME"}],
+            },
+        ],
+    )
+    assert g_exp_r13_p0["stage1a_composite_gate"]["composite_verdict"] == "HARD_BLOCK_COLLAPSED"
+    assert g_exp_r13_p0["stage1a_composite_gate"]["can_advance_to_stage1b"] is False

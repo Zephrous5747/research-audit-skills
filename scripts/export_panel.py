@@ -31,7 +31,7 @@ SCREEN_SCRIPT = REPO_ROOT / "idea-novelty-screen" / "scripts" / "screen_idea.py"
 REVIEW_SCRIPT = REPO_ROOT / "scientific-report-review" / "scripts" / "review_panel.py"
 LOOP_SCRIPT = REPO_ROOT / "idea-falsification-loop" / "scripts" / "run_idea_loop.py"
 
-ADVISORY_REVIEWERS = {"average_reader"}
+ADVISORY_REVIEWERS = {"average_reader", "student_reviewer"}
 
 
 def _slug(text: str) -> str:
@@ -89,6 +89,7 @@ def export_prompts(workflow: str, args_dict: dict, out_dir: Path, cwd: Path | No
                         "model": model or "inherit",
                         "requires_shell": aid == "code_math_auditor",
                         "requires_web_search": aid in ("supervisor_strategist", "literature_novelty_strategist"),
+                        "forbid_web_search": aid == "student_reviewer",
                         "prompt": prompt or "",
                         "schema": schema or {},
                     }
@@ -114,7 +115,16 @@ def export_prompts(workflow: str, args_dict: dict, out_dir: Path, cwd: Path | No
                 if aid == "code_math_auditor":
                     stub.update({"stage0_verdict": "ALIGNED_FAIL_LOUD", "p0_p1_count": 0, "stage0_closed": True, "execution_status": "no_runnable_targets"})
                 elif aid == "baseline_killer":
-                    stub.update({"baseline_verdict": "SOLID_BASELINE", "p0_p1_count": 0, "stage1a_closed": True})
+                    stub.update({"baseline_verdict": "SOLID_BASELINE", "p0_count": 0, "p0_p1_count": 0, "stage1a_closed": True})
+                elif aid == "theory_mechanism_critic":
+                    stub.update({"theory_verdict": "SOUND_WITHIN_SCOPE", "p0_count": 0, "p0_p1_count": 0})
+                elif aid == "savings_origin_auditor":
+                    stub.update({
+                        "savings_origin_ledger": [],
+                        "overall_ledger_verdict": "CLEAN_CONSERVED",
+                        "p0_count": 0,
+                        "p0_p1_count": 0,
+                    })
                 elif aid == "supervisor_strategist":
                     stub.update({"live_search_status": "searched_live", "novelty_assessment": {"novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR"}, "candidate_pivots": []})
                 elif aid == "reproducibility_code":
@@ -167,6 +177,7 @@ def export_prompts(workflow: str, args_dict: dict, out_dir: Path, cwd: Path | No
                 "recommended_model": item["model"],
                 "requires_read_only_shell": item["requires_shell"],
                 "requires_web_search": item["requires_web_search"],
+                "forbid_web_search": item.get("forbid_web_search", False),
                 "prompt_file": prompt_file.name,
                 "schema_file": schema_file.name,
             }
@@ -189,6 +200,12 @@ def evaluate_gate(stage: str, reviews: list[dict], mode: str = "review") -> dict
     blocking = []
     total_p0_p1 = 0
 
+    by_id = {r.get("reviewer_id", ""): r for r in reviews}
+    baseline_rev = by_id.get("baseline_killer")
+    theory_rev = by_id.get("theory_mechanism_critic")
+    ledger_rev = by_id.get("savings_origin_auditor")
+    stage1a_composite = None
+
     for rev in reviews:
         rid = rev.get("reviewer_id", "")
         if rid in ADVISORY_REVIEWERS:
@@ -205,16 +222,12 @@ def evaluate_gate(stage: str, reviews: list[dict], mode: str = "review") -> dict
             ex = rev.get("execution_status", "no_runnable_targets")
             if not (p01 == 0 and v == "ALIGNED_FAIL_LOUD" and ex in ("executed_passed", "no_runnable_targets")):
                 blocking.append(f"stage0_open (verdict={v}, p0_p1={p01}, exec={ex})")
-        elif rid == "baseline_killer":
-            v = rev.get("baseline_verdict", "REPAIR_RISK_PILOT_REQUIRED")
-            if not (p01 == 0 and v == "SOLID_BASELINE"):
-                blocking.append(f"stage1a_open (verdict={v}, p0_p1={p01})")
         elif rid == "supervisor_strategist":
             nov = (rev.get("novelty_assessment") or {}).get("novelty_verdict")
             if nov == "OVERLAP_OR_INCREMENTAL_RISK":
                 blocking.append("novelty_verdict=OVERLAP_OR_INCREMENTAL_RISK")
             if rev.get("live_search_status") == "blocked_or_offline":
-                blocking.append("r9_live_search=blocked_or_offline")
+                blocking.append("supervisor_strategist_live_search=blocked_or_offline")
         elif rid == "reproducibility_code":
             if rev.get("reproducibility_rating") == "insufficient":
                 blocking.append("reproducibility_rating=insufficient")
@@ -225,6 +238,104 @@ def evaluate_gate(stage: str, reviews: list[dict], mode: str = "review") -> dict
         ):
             blocking.append(f"{rid}:{rev['domain_verdict']}")
 
+    if any(x is not None for x in (baseline_rev, theory_rev, ledger_rev)):
+        baseline_v = baseline_rev.get("baseline_verdict", "REPAIR_RISK_PILOT_REQUIRED") if baseline_rev else None
+        baseline_p01 = (
+            baseline_rev["p0_p1_count"] if (baseline_rev and isinstance(baseline_rev.get("p0_p1_count"), int))
+            else (sum(1 for it in baseline_rev.get(items_key, []) if it.get("priority") == "essential") if baseline_rev else 0)
+        )
+        baseline_p0 = (
+            baseline_rev["p0_count"] if (baseline_rev and isinstance(baseline_rev.get("p0_count"), int))
+            else (0 if baseline_v in ("SOLID_BASELINE", "MECHANISM_SOLID_PARITY_FIX_NEEDED") else baseline_p01)
+        ) if baseline_rev else 0
+        if baseline_v == "MECHANISM_SOLID_PARITY_FIX_NEEDED" and baseline_p0 > 0:
+            baseline_v = "HANDICAPPED_BASELINE_RERUN_REQUIRED"
+
+        theory_p01 = (
+            theory_rev["p0_p1_count"] if (theory_rev and isinstance(theory_rev.get("p0_p1_count"), int))
+            else (sum(1 for it in theory_rev.get(items_key, []) if it.get("priority") == "essential") if theory_rev else 0)
+        )
+        theory_v = (theory_rev.get("theory_verdict") or ("SOUND_WITHIN_SCOPE" if theory_p01 == 0 else "LOCAL_THEORY_GAPS")) if theory_rev else None
+        theory_p0 = (
+            theory_rev["p0_count"] if (theory_rev and isinstance(theory_rev.get("p0_count"), int))
+            else (1 if theory_v == "FUNDAMENTALLY_INVALID" else 0)
+        ) if theory_rev else 0
+        if theory_v and theory_v != "FUNDAMENTALLY_INVALID" and theory_p0 > 0:
+            theory_v = "FUNDAMENTALLY_INVALID"
+
+        ledger_rows = (ledger_rev.get("savings_origin_ledger") or []) if ledger_rev else []
+        ledger_v = ledger_rev.get("overall_ledger_verdict", "SCOPED_MIXED_ORIGIN") if ledger_rev else None
+        ledger_p01 = (
+            ledger_rev["p0_p1_count"] if (ledger_rev and isinstance(ledger_rev.get("p0_p1_count"), int))
+            else (sum(1 for it in ledger_rev.get(items_key, []) if it.get("priority") == "essential") if ledger_rev else 0)
+        )
+        ledger_p0 = (
+            ledger_rev["p0_count"] if (ledger_rev and isinstance(ledger_rev.get("p0_count"), int))
+            else (1 if ledger_v == "COLLAPSED_OR_NET_NEGATIVE" else 0)
+        ) if ledger_rev else 0
+        undisclosed_severe = sum(
+            1
+            for row in ledger_rows
+            if isinstance(row, dict)
+            and row.get("disclosed_and_scoped") is False
+            and (
+                row.get("residual_survival") == "COLLAPSES_OR_NET_NEGATIVE"
+                or (row.get("origin_buckets") or {}).get("bucket2_compromise_class") == "B2_unpriced_or_goalpost_shift"
+                or (row.get("origin_buckets") or {}).get("bucket3_ledger_class") == "C2_exceeds_or_inverts_gain"
+            )
+        )
+        if undisclosed_severe > 0 and ledger_p0 == 0:
+            ledger_p0 = undisclosed_severe
+            ledger_p01 = max(ledger_p01, ledger_p0)
+        if ledger_rows and all(isinstance(row, dict) and row.get("residual_survival") == "COLLAPSES_OR_NET_NEGATIVE" for row in ledger_rows):
+            ledger_v = "COLLAPSED_OR_NET_NEGATIVE"
+            ledger_p0 = max(ledger_p0, 1)
+            ledger_p01 = max(ledger_p01, ledger_p0)
+        elif ledger_p0 > 0 and ledger_rows and not any(isinstance(row, dict) and row.get("residual_survival") == "SURVIVES_IN_SCOPED_REGIME" for row in ledger_rows):
+            ledger_v = "COLLAPSED_OR_NET_NEGATIVE"
+
+        ledger_survives = (
+            ledger_rev is not None
+            and ledger_v in ("CLEAN_CONSERVED", "SCOPED_MIXED_ORIGIN")
+            and (
+                any(isinstance(row, dict) and row.get("residual_survival") == "SURVIVES_IN_SCOPED_REGIME" for row in ledger_rows)
+                or (ledger_v == "CLEAN_CONSERVED" and not ledger_rows)
+            )
+        )
+        comp_p0 = baseline_p0 + theory_p0 + ledger_p0
+        comp_p01 = baseline_p01 + theory_p01 + ledger_p01
+        if (
+            (ledger_rev is not None and (ledger_v == "COLLAPSED_OR_NET_NEGATIVE" or ledger_p0 > 0))
+            or (theory_rev is not None and (theory_v == "FUNDAMENTALLY_INVALID" or theory_p0 > 0))
+            or (baseline_rev is not None and ((baseline_p0 > 0 and not ledger_survives) or (ledger_rev is None and theory_rev is None and baseline_v in ("HANDICAPPED_BASELINE_RERUN_REQUIRED", "REPAIR_RISK_PILOT_REQUIRED"))))
+        ):
+            comp_v = "HARD_BLOCK_COLLAPSED"
+        elif (
+            comp_p0 == 0
+            and comp_p01 == 0
+            and (ledger_rev is None or ledger_v == "CLEAN_CONSERVED")
+            and (baseline_rev is None or baseline_v == "SOLID_BASELINE")
+            and (theory_rev is None or theory_v == "SOUND_WITHIN_SCOPE")
+        ):
+            comp_v = "CLEAN_PASS"
+        else:
+            comp_v = "PASS_WITH_SCOPE_TRIM"
+
+        stage1a_composite = {
+            "composite_verdict": comp_v,
+            "savings_origin_verdict": ledger_v,
+            "baseline_verdict": baseline_v,
+            "theory_verdict": theory_v,
+            "baseline_p0_count": baseline_p0,
+            "theory_p0_count": theory_p0,
+            "savings_origin_p0_count": ledger_p0,
+            "p0_count": comp_p0,
+            "p0_p1_count": comp_p01,
+            "can_advance_to_stage1b": comp_v in ("CLEAN_PASS", "PASS_WITH_SCOPE_TRIM"),
+        }
+        if comp_v != "CLEAN_PASS":
+            blocking.append(f"stage1a_open (composite_verdict={comp_v}, savings_origin={ledger_v}, baseline={baseline_v}, theory={theory_v}, p0_p1={comp_p01})")
+
     if total_p0_p1 > 0:
         blocking.insert(0, f"total_p0_p1_count={total_p0_p1}")
 
@@ -233,6 +344,7 @@ def evaluate_gate(stage: str, reviews: list[dict], mode: str = "review") -> dict
         "mode": mode,
         "reviewers_evaluated": [r.get("reviewer_id", "unknown") for r in reviews],
         "total_p0_p1_count": total_p0_p1,
+        "stage1a_composite_gate": stage1a_composite,
         "blocking_reasons": blocking,
         "ready_to_advance": len(blocking) == 0,
     }

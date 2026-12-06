@@ -13,3 +13,4 @@ hpc_clusters:
 prior_art_lookback_years: 6
 stage1b_lookback_years: 3
 default_model: "inherit"
+default_student_background: "stem_sophomore" # or "stem_plus_intro_qm" for physics/quantum papers

@@ -4,10 +4,9 @@ description: >-
   Domain-general white-box code-to-math alignment, fail-loud, symmetry, and
   pre-flight smoke verification gate (Stage 0). Use standalone right after
   writing or modifying algorithm/estimator/benchmark code (before submitting
-  expensive HPC/SLURM cluster sweeps) OR as Stage 0 (`Reviewer 0:
-  code_math_auditor`) inside `scientific-report-review` before Stage 1
-  scientific reviews. Completely ignores prose and formatting and focuses
-  exclusively on preventing silent numerical pollution: tracing every branch,
+  expensive HPC/SLURM cluster sweeps) OR as Stage 0 (`code_math_auditor`)
+  inside `scientific-report-review` before Stage 1 scientific reviews.
+  Completely ignores prose and formatting and focuses exclusively on preventing silent numerical pollution: tracing every branch,
   clip, regularization, and tolerance to the mathematical specification;
   banning silent fallbacks and unlogged solver failures; auditing cross-pipeline
   parameter/thread/atomic-write symmetry; and enforcing boundary-crossing
@@ -23,7 +22,7 @@ Its sole mission is **white-box code verification** against the mathematical spe
 
 Use this skill at **two gates**:
 1. **Standalone Pre-HPC Gate** — immediately after writing or modifying core algorithms, estimators, baselines, or sweep drivers, *before* submitting cluster jobs.
-2. **Stage 0 of `scientific-report-review`** — loaded verbatim as **Reviewer 0 (`code_math_auditor`)** as a hard gate before Stage 1A/1B scientific reviews.
+2. **Stage 0 of `scientific-report-review`** — loaded verbatim as `code_math_auditor` as a hard gate before Stage 1A/1B scientific reviews.
 
 ---
 

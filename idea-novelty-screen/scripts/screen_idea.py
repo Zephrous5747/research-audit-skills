@@ -320,7 +320,7 @@ TRACK_SCOUT_PROMPTS = {
 3. INFORMATION-ASYMMETRY & EVALUATION TRAPS: Flag double standards to avoid (extra free info, symmetries, warm-starts withheld from the baseline; cherry-picking toy sizes; mismatched objectives).
 4. DAY-1 FALSIFICATION PILOTS (populate `day1_pilots`): Design 2-3 cheap 24-48h numerical experiments — MUST include 1 analytically checkable toy test AND at least 1 **non-toy medium/hard instance** where bottlenecks turn on — with explicit numerical **Kill / Pivot / Build** criteria.
 Set `fatal_blocker_count` to the count of unresolved showstopper baseline/feasibility flaws.""",
-        "theory_limits_critic": """You are a rigorous senior theorist / computational methodologist on track=`numerical_algorithm` (pre-code mirror of Stage 1B Reviewer 8).
+        "theory_limits_critic": """You are a rigorous senior theorist / computational methodologist on track=`numerical_algorithm` (pre-code mirror of Stage 1A `theory_mechanism_critic`).
 1. ASYMPTOTIC SCALING & FUNDAMENTAL LIMITS: Does the idea improve asymptotic scaling (with system size, term count, or norm) or only a constant factor? Audit BOTH primary resource and classical pre/post-processing scaling against known information-theoretic, variational, or no-go lower bounds.
 2. EXACTNESS, BIAS & INVARIANTS: Is the estimator/algorithm strictly unbiased, or does truncation, regularization, or adaptive feedback inject systematic bias? Check exact domain invariants, conservation laws, symmetries, and analytically known limits.
 3. END-TO-END BOTTLENECK & COST-SHIFTING: Does cutting one cost secretly explode another (classical optimizer runtime/RAM, circuit depth/overhead, pilot calibration, per-iteration recomputation)?

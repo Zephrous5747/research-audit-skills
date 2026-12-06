@@ -2,7 +2,7 @@
 
 **Pre-compute & scientific-validity auditing for quantitative and computational research** — catch broken code-to-math assumptions, handicapped baselines, and scooped ideas *before* burning HPC hours or drafting a paper.
 
-Core pipeline: **Idea Screen → Code-to-Math Gate (Stage 0) → Baseline-Killer Gate (Stage 1A) → Theory, Live Novelty & Pivot Red-Team (Stage 1B)**, plus a lean optional manuscript audit (Stage 2–3) as a companion side-product.
+Core pipeline: **Idea Screen → Code-to-Math Gate (Stage 0: `code_math_auditor`) → Blind Science-Validity Trio (Stage 1A: `baseline_killer` + `theory_mechanism_critic` + `savings_origin_auditor`) → Live Novelty & Pivot Red-Team (Stage 1B: `supervisor_strategist` anchored to `savings_origin_auditor` residual survival)**, plus a lean optional manuscript audit (Stage 2–3) as a companion side-product.
 
 ## Why This Exists
 
@@ -15,7 +15,7 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 - **One-way return only** — each reviewer inspects the artifacts independently, emits a single structured JSON report, and terminates; the main agent verifies and synthesizes once.
 - **Recommendation when customizing or running on Claude Code / Codex:** keep this boundary intact — dispatch every exported reviewer prompt as a single-turn, report-once subagent rather than a conversational loop.
 
-## The 5 Skills
+## The 6 Skills
 
 ### Core Pre-Compute & Validity Gates *(Primary Focus)*
 | Skill | When to use it | What it catches |
@@ -23,12 +23,13 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 | **`idea-novelty-screen`** | Before writing code | Live arXiv/web overlap, theoretical/scaling traps, cheap baseline floors, and a 1-round blind Pivot Red-Team (outputs a 1-page Go/Pivot/Kill card). |
 | **`idea-falsification-loop`** | Exploring a new problem space | Bounded autonomous Generator + Falsification loop (`max_rounds <= 5`) chaining `idea-novelty-screen` and optional `<60 s` CPU Day-1 pilots gated by Stage 0 & Stage 1A, maintaining a `GRAVEYARD` to block repackaging killed ideas. |
 | **`code-math-alignment`** *(Stage 0)* | Right after coding, before cluster sweeps | Code-vs.-equation mismatches, silent fallbacks/clips, missing thread locks/atomic writes, evaluator oracle/null-model exploits, and `<10 s` local `--smoke` checks. |
-| **`baseline-killer-audit`** *(Stage 1A)* | After initial pilot results | Tries to break your headline claim with a simple baseline (minimal patch, library call, or ≤ ~50-line textbook baseline) and exposes interaction/budget asymmetries. |
+| **`baseline-killer-audit`** *(Stage 1A)* | After initial pilot results | Tries to break your headline claim with a simple baseline (minimal patch, library call, or ≤ ~50-line textbook baseline), checks Repair vs. Discovery, feature/interaction asymmetries, and external literature faithfulness. |
+| **`savings-origin-audit`** *(Stage 1A)* | Alongside baselines & theory | Forensic 3-bucket savings-origin & budget-conservation ledger (Mechanism A / Compromise B1–B2 / Second Ledger C1–C2), oracle/cap-artifact/offline-cost scans, anti-"Honesty Penalty" calibration, and net residual-survival grading. |
 
 ### Full Panel & Optional Manuscript Companion
 | Skill | When to use it | What it covers |
 | :--- | :--- | :--- |
-| **`scientific-report-review`** | Full code + draft audit | Orchestrates **Stage 0** + **Stage 1A/1B** (with Pivot Red-Team), plus an **optional slim Stage 2 manuscript audit** across 3 high-signal checks: **(1) Skimmability** (R1 + 2-pass Main-blind-to-SI skimmer + 0-token math-wall linter), **(2) Provenance, Main↔SI Spec Sync & Citations** (R2 + R3 + arXiv/Crossref verifier), and **(3) Compression & Triage** (R10). Micro-style/prose polish (R4/R5/R6) is decoupled as opt-in Stage 3. |
+| **`scientific-report-review`** | Full code + draft audit | Orchestrates **Stage 0** + **Stage 1A/1B** (with Pivot Red-Team), plus an **optional slim Stage 2 manuscript audit** across 3 high-signal checks: **(1) Skimmability** (`structure_narrative` + 2-pass Main-blind-to-SI `average_reader` skimmer + 0-token math-wall linter), **(2) Provenance, Main↔SI Spec Sync & Citations** (`reproducibility_code` + `claims_definitions` + arXiv/Crossref verifier), and **(3) Compression & Triage** (`conciseness_editor`). Micro-style/prose polish (`prose_style`, `figures_refs_format`, `grammar_humanizer`) is decoupled as opt-in Stage 3. |
 
 **See real output structure:** [examples/01_idea_screen_kill_card.md](examples/01_idea_screen_kill_card.md) · [examples/02_precompute_stage0_stage1_audit.md](examples/02_precompute_stage0_stage1_audit.md)
 
