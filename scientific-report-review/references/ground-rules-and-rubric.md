@@ -45,7 +45,7 @@ Zero prose, grammar, or formatting nitpicks. Operates on Stage 0-verified, unpol
 ### Stage 1A — Offline Parallel Blind Science-Validity Trio *(`baseline_killer` + `theory_mechanism_critic` + `savings_origin_auditor` in parallel, zero cross-talk; bounded 1–3 rounds)*
 - **Composite Gate Stopping & Advance Rule:**
   - **`CLEAN_PASS` (`closed == true`):** `p0_count == 0`, `p0_p1_count == 0` across all three Stage 1A reviewers, `baseline_killer`=`SOLID_BASELINE`, `theory_mechanism_critic`=`SOUND_WITHIN_SCOPE`, `savings_origin_auditor`=`CLEAN_CONSERVED` $\implies$ close Stage 1A immediately and proceed to Stage 1B.
-  - **`PASS_WITH_SCOPE_TRIM` (`can_advance_to_stage1b == true`):** `savings_origin_auditor` confirms `SCOPED_MIXED_ORIGIN` survival with `savings_origin_p0_count == 0` (and `theory_mechanism_critic` is not `FUNDAMENTALLY_INVALID`) even if localized scope/baseline/parity fixes remain $\implies$ advance to Stage 1B (anchoring `supervisor_strategist` to `savings_origin_auditor`'s `residual_survival` ledger) while applying targeted scope trims before Stage 2.
+  - **`PASS_WITH_SCOPE_TRIM` (`can_advance_to_stage1b == true`):** `savings_origin_auditor` confirms `SCOPED_MIXED_ORIGIN` survival with `savings_origin_p0_count == 0` (and `theory_mechanism_critic` is not `FUNDAMENTALLY_INVALID`) even if localized scope/baseline/parity fixes remain $\implies$ advance to Stage 1B (anchoring `novelty_strategist` to `savings_origin_auditor`'s `residual_survival` ledger) while applying targeted scope trims before Stage 2.
   - **`HARD_BLOCK_COLLAPSED` (`can_advance_to_stage1b == false`):** Triggered if `savings_origin_auditor`=`COLLAPSED_OR_NET_NEGATIVE` OR `savings_origin_p0_count > 0`, OR `theory_mechanism_critic`=`FUNDAMENTALLY_INVALID` (`theory_p0_count > 0`), OR `baseline_killer` has `baseline_p0_count > 0` without a surviving `savings_origin_auditor` wedge $\implies$ blocks Stage 1B.
 
 Produce these sections for Stage 1A:
@@ -58,18 +58,18 @@ Produce these sections for Stage 1A:
 4. **Composite Stage 1A Gate Status & Verdict**
    - `composite_verdict` (`CLEAN_PASS` / `PASS_WITH_SCOPE_TRIM` / `HARD_BLOCK_COLLAPSED`), per-reviewer verdicts (`savings_origin_auditor`, `theory_mechanism_critic`, `baseline_killer`) and P0/P1 counts, round `k/3`, and explicit next action.
 
-### Stage 1B — Online Strategy, Live Novelty & Pivot Red-Team Gate *(`supervisor_strategist`, anchored to Stage 1A `savings_origin_auditor` `residual_survival` ledger)*
-Launched once `stage1a_gate.can_advance_to_stage1b == true` (or sequentially in Phase 2 of combined `stage1`). `supervisor_strategist` runs with `type_name="self"` (no file edits/shell) to execute 2–4 live `search_web` prior-art queries directly, anchored strictly to `savings_origin_auditor`'s verified net surviving gains (see [stage1-domain-supervision-guide.md](./stage1-domain-supervision-guide.md)):
+### Stage 1B — Online Strategy, Live Novelty & Pivot Red-Team Gate *(`novelty_strategist`, anchored to Stage 1A `savings_origin_auditor` `residual_survival` ledger)*
+Launched once `stage1a_gate.can_advance_to_stage1b == true` (or sequentially in Phase 2 of combined `stage1`). `novelty_strategist` runs with `type_name="self"` (no file edits/shell) to execute 2–4 live `search_web` prior-art queries directly, anchored strictly to `savings_origin_auditor`'s verified net surviving gains (see [stage1-domain-supervision-guide.md](./stage1-domain-supervision-guide.md)):
 
-5. **Contribution-by-Contribution Novelty & Target Venue-Bar Audit** *(`supervisor_strategist` live web/arXiv search, anchored to `savings_origin_auditor` `residual_survival`)*
+5. **Contribution-by-Contribution Novelty & Target Venue-Bar Audit** *(`novelty_strategist` live web/arXiv search, anchored to `savings_origin_auditor` `residual_survival`)*
    - Table: `Claimed Contribution | Novelty Tier (new_math_or_algorithm / cross_domain_transfer / empirical_discovery / incremental_tweak / subsumed_or_overlap) | Closest Prior Art | Genuine Delta & Overlap Risk`
    - Missing or overlapping recent arXiv/journal prior art verified via live search or `prior_art_summary` (never invented).
    - Irreducible 1–2 sentence new idea and `novelty_verdict` vs. `target_venue` (`CLEAR_NOVELTY_ABOVE_BAR`, `BORDERLINE_NEEDS_SHARPER_DIFFERENTIATION`, or `OVERLAP_OR_INCREMENTAL_RISK`).
-6. **Cross-Field Knowledge Connections, Conceptual Elevation & Red-Teamed Pivot Table** *(`supervisor_strategist` + Bounded 1-Round Blind Pivot Red-Team against Stage 1A constraints)*
+6. **Cross-Field Knowledge Connections, Conceptual Elevation & Red-Teamed Pivot Table** *(`novelty_strategist` + Bounded 1-Round Blind Pivot Red-Team against Stage 1A constraints)*
    - Bridges to neighboring fields/methods, theorem/bound opportunities, minimal-core simplification/ablations, and clear boundary between *this paper* vs. *future work*.
    - **Red-Teamed Pivot Table (mandatory whenever Pivots/reframings are proposed):** `Pivot | Strongest Cheap Baseline | Primary Math / Scaling / Overlap Trap | Verdict (SURVIVES_RED_TEAM / VIABLE_WITH_PATCH / NEEDS_FRESH_SCREEN / DROP_PIVOT) | 1-Line Trim / Next Gate`. Never recommend `DROP_PIVOT`; treat `NEEDS_FRESH_SCREEN` strictly as an unvetted lead requiring a fresh blind Day-0 screen / Stage 1 (`skip_pivot_red_team=true`) before coding (0 survivors is valid).
    - **Conditional — Design-Space Constraints (ONLY when 0 Pivots earn `SURVIVES_RED_TEAM` or `VIABLE_WITH_PATCH`):** Emit a compact 4-bullet box (colleague-safe tone, strictly necessary conditions — never an unvetted 4th Pivot): *Baseline floor to beat*, *Non-negotiable invariants*, *Verified open window*, and *5-minute whiteboard litmus test*.
-7. **Referee #2's Full Pre-Mortem & Kill-Shot Action** *(`supervisor_strategist` — full multi-point pre-mortem reserved for Stage 1; `idea-novelty-screen` uses a 2-sentence objection)*
+7. **Referee #2's Full Pre-Mortem & Kill-Shot Action** *(`novelty_strategist` — full multi-point pre-mortem reserved for Stage 1; `idea-novelty-screen` uses a 2-sentence objection)*
    - Referee #2's sharpest 3-sentence rejection argument (including novelty/overlap angles), and the single highest-leverage derivation/experiment/reframing to neutralize it.
 8. **Prioritized Supervisor Questions & Stage 1 Readiness Verdict (Before Advancing to Stage 2)**
    - Concrete research-development questions for the author, plus a clear Go/No-Go recommendation on what science/novelty positioning must be settled before running Stage 2.

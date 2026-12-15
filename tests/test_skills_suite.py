@@ -297,7 +297,7 @@ def test_review_panel_stage1_combined_gate_and_r9_required_fields(tmp_path, monk
             }
         seen_schemas["r9"] = schema
         return {
-            "reviewer_id": "supervisor_strategist",
+            "reviewer_id": "novelty_strategist",
             "reviewer_role": role,
             "summary": "Overlap found",
             "findings": [],
@@ -813,7 +813,7 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
 
     def make_fake(captured: dict):
         def fake_agent(prompt, schema, role, type_name, model):
-            for rid in ("baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist"):
+            for rid in ("baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "novelty_strategist"):
                 if f"reviewer_id='{rid}'" in prompt:
                     captured[rid] = prompt
                     if rid == "baseline_killer":
@@ -848,7 +848,7 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
                             "p0_count": 0,
                             "p0_p1_count": 0,
                         }
-                    if rid == "supervisor_strategist":
+                    if rid == "novelty_strategist":
                         return {
                             "reviewer_id": rid,
                             "reviewer_role": role,
@@ -901,9 +901,9 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
     assert data_in["local_overlay_loaded"]["skipped_reason"] is None
     assert "Quantum lab sentinel" in cap_in["theory_mechanism_critic"]
     assert "Quantum lab sentinel" in cap_in["savings_origin_auditor"]
-    assert "Quantum lab sentinel" in cap_in["supervisor_strategist"]
-    assert "PRX Quantum" in cap_in["supervisor_strategist"]
-    assert "quant-ph" in cap_in["supervisor_strategist"]
+    assert "Quantum lab sentinel" in cap_in["novelty_strategist"]
+    assert "PRX Quantum" in cap_in["novelty_strategist"]
+    assert "quant-ph" in cap_in["novelty_strategist"]
 
     # (C) Explicit skip_local_overlay=True suppresses even in-domain
     cap_skip = {}
@@ -922,8 +922,8 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
     )
     assert data_skip["local_overlay_loaded"]["applied"] is False
     assert data_skip["local_overlay_loaded"]["skipped_reason"] == "explicit_skip"
-    assert "Quantum lab sentinel" not in cap_skip["supervisor_strategist"]
-    assert "quant-ph" not in cap_skip["supervisor_strategist"]
+    assert "Quantum lab sentinel" not in cap_skip["novelty_strategist"]
+    assert "quant-ph" not in cap_skip["novelty_strategist"]
 
     # (D) Explicit skip_local_overlay=False forces overlay even cross-domain
     cap_force = {}
@@ -941,7 +941,7 @@ def test_review_panel_cross_domain_overlay_auto_suppression_and_overrides(tmp_pa
         cwd=tmp_path,
     )
     assert data_force["local_overlay_loaded"]["applied"] is True
-    assert "Quantum lab sentinel" in cap_force["supervisor_strategist"]
+    assert "Quantum lab sentinel" in cap_force["novelty_strategist"]
 
 
 def test_screen_idea_cross_domain_overlay_auto_suppression(tmp_path, monkeypatch):
@@ -1068,7 +1068,7 @@ def test_stage0_and_stage1a_evaluator_sanity_and_parity_clauses_loaded(tmp_path,
 
     def fake_stage1b(prompt, schema, role, type_name, model):
         return {
-            "reviewer_id": "supervisor_strategist",
+            "reviewer_id": "novelty_strategist",
             "reviewer_role": role,
             "summary": "ok",
             "findings": [],
@@ -1122,10 +1122,10 @@ def test_review_panel_offline_search_status_guard_and_cutoff_year(tmp_path, monk
                 ],
                 "design_space_constraints": [],
             }
-        if "reviewer_id='supervisor_strategist'" in prompt:
+        if "reviewer_id='novelty_strategist'" in prompt:
             seen["r9"] = prompt
             return {
-                "reviewer_id": "supervisor_strategist",
+                "reviewer_id": "novelty_strategist",
                 "reviewer_role": role,
                 "summary": "ok",
                 "findings": [],
@@ -1160,7 +1160,7 @@ def test_review_panel_offline_search_status_guard_and_cutoff_year(tmp_path, monk
     assert "2025-12-31" in seen["prt"]
     assert "Verified pre-2026 dossier sentinel" in seen["prt"]
     assert "NEVER report `searched_live`" in seen["prt"]
-    r9 = next(r for r in data_with_brief["reviews"] if r["reviewer_id"] == "supervisor_strategist")
+    r9 = next(r for r in data_with_brief["reviews"] if r["reviewer_id"] == "novelty_strategist")
     assert r9["live_search_status"] == "used_supplied_brief"
     assert data_with_brief["pivot_red_team"]["live_search_status"] == "used_supplied_brief"
     assert data_with_brief["stage_gate"]["search_verification_required"] is False
@@ -1179,7 +1179,7 @@ def test_review_panel_offline_search_status_guard_and_cutoff_year(tmp_path, monk
         monkeypatch,
         cwd=tmp_path,
     )
-    r9_nb = next(r for r in data_no_brief["reviews"] if r["reviewer_id"] == "supervisor_strategist")
+    r9_nb = next(r for r in data_no_brief["reviews"] if r["reviewer_id"] == "novelty_strategist")
     assert r9_nb["live_search_status"] == "blocked_or_offline"
     assert data_no_brief["pivot_red_team"]["live_search_status"] == "blocked_or_offline"
     assert data_no_brief["stage_gate"]["search_verification_required"] is True
@@ -1427,7 +1427,7 @@ def test_export_panel_cross_host_cli_and_gate(tmp_path):
     )
     assert manifest["agent_count"] == 4
     ids = [a["id"] for a in manifest["agents"]]
-    assert ids == ["baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist"]
+    assert ids == ["baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "novelty_strategist"]
     for a in manifest["agents"]:
         assert (out_dir / a["prompt_file"]).is_file()
         assert (out_dir / a["schema_file"]).is_file()
@@ -2010,7 +2010,7 @@ def test_stage1a_savings_origin_schema_exclusion_fences_and_composite_gate(tmp_p
     assert len(fm) < 1024
 
     # 2. Case A — PASS_WITH_SCOPE_TRIM (Honest mixed-origin paper: savings_origin_auditor SCOPED_MIXED_ORIGIN with surviving wedge,
-    #    theory_mechanism_critic LOCAL_THEORY_GAPS p0=0, even if baseline_killer flags localized P0/P1 -> allows Stage 1B and anchors supervisor_strategist!)
+    #    theory_mechanism_critic LOCAL_THEORY_GAPS p0=0, even if baseline_killer flags localized P0/P1 -> allows Stage 1B and anchors novelty_strategist!)
     seen_prompts = {}
     seen_schemas = {}
 
@@ -2100,10 +2100,10 @@ def test_stage1a_savings_origin_schema_exclusion_fences_and_composite_gate(tmp_p
                 "p0_count": 0,
                 "p0_p1_count": 1,
             }
-        if "reviewer_id='supervisor_strategist'" in prompt:
+        if "reviewer_id='novelty_strategist'" in prompt:
             seen_prompts["r9"] = prompt
             return {
-                "reviewer_id": "supervisor_strategist",
+                "reviewer_id": "novelty_strategist",
                 "reviewer_role": role,
                 "summary": "Novelty anchored to surviving 2.1x STO-3G + 4.8x untied B1 wedge.",
                 "findings": [],
@@ -2143,7 +2143,7 @@ def test_stage1a_savings_origin_schema_exclusion_fences_and_composite_gate(tmp_p
         assert scan_phrase in seen_prompts["r13"], f"savings_origin_auditor missing mandatory clause: {scan_phrase}"
     assert "mathematically false as written" in seen_prompts["r8"]
     assert "unfixable" not in seen_prompts["r8"].lower()
-    # Blindness check: Stage 1A trio never sees each other's outputs; supervisor_strategist receives verified residual_survival ledger
+    # Blindness check: Stage 1A trio never sees each other's outputs; novelty_strategist receives verified residual_survival ledger
     assert "SURVIVES_IN_SCOPED_REGIME" not in seen_prompts["r7"]
     assert "SURVIVES_IN_SCOPED_REGIME" not in seen_prompts["r8"]
     assert "SURVIVES_IN_SCOPED_REGIME" in seen_prompts["r9"]
@@ -2418,13 +2418,13 @@ def test_stage1a_savings_origin_schema_exclusion_fences_and_composite_gate(tmp_p
     assert g_clean["closed"] is True
     assert g_clean["can_advance_to_stage1b"] is True
 
-    # 5. Standalone stage1b honors explicit stage1a_ledger forwarding into supervisor_strategist
+    # 5. Standalone stage1b honors explicit stage1a_ledger forwarding into novelty_strategist
     seen_s1b = {}
 
     def fake_s1b(prompt, schema, role, type_name, model):
         seen_s1b["r9"] = prompt
         return {
-            "reviewer_id": "supervisor_strategist",
+            "reviewer_id": "novelty_strategist",
             "reviewer_role": role,
             "summary": "ok",
             "findings": [],

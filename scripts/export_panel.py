@@ -88,7 +88,7 @@ def export_prompts(workflow: str, args_dict: dict, out_dir: Path, cwd: Path | No
                         "agent_type": type_name,
                         "model": model or "inherit",
                         "requires_shell": aid == "code_math_auditor",
-                        "requires_web_search": aid in ("supervisor_strategist", "literature_novelty_strategist"),
+                        "requires_web_search": aid in ("novelty_strategist", "literature_novelty_strategist"),
                         "forbid_web_search": aid == "student_reviewer",
                         "prompt": prompt or "",
                         "schema": schema or {},
@@ -125,7 +125,7 @@ def export_prompts(workflow: str, args_dict: dict, out_dir: Path, cwd: Path | No
                         "p0_count": 0,
                         "p0_p1_count": 0,
                     })
-                elif aid == "supervisor_strategist":
+                elif aid == "novelty_strategist":
                     stub.update({"live_search_status": "searched_live", "novelty_assessment": {"novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR"}, "candidate_pivots": []})
                 elif aid == "reproducibility_code":
                     stub.update({"reproducibility_rating": "sufficient"})
@@ -258,12 +258,12 @@ def evaluate_gate(stage: str, reviews: list[dict], mode: str = "review") -> dict
             ex = rev.get("execution_status", "no_runnable_targets")
             if not (p01 == 0 and v == "ALIGNED_FAIL_LOUD" and ex in ("executed_passed", "no_runnable_targets")):
                 blocking.append(f"stage0_open (verdict={v}, p0_p1={p01}, exec={ex})")
-        elif rid == "supervisor_strategist":
+        elif rid == "novelty_strategist":
             nov = (rev.get("novelty_assessment") or {}).get("novelty_verdict")
             if nov == "OVERLAP_OR_INCREMENTAL_RISK":
                 blocking.append("novelty_verdict=OVERLAP_OR_INCREMENTAL_RISK")
             if rev.get("live_search_status") == "blocked_or_offline":
-                blocking.append("supervisor_strategist_live_search=blocked_or_offline")
+                blocking.append("novelty_strategist_live_search=blocked_or_offline")
         elif rid == "reproducibility_code":
             if rev.get("reproducibility_rating") == "insufficient":
                 blocking.append("reproducibility_rating=insufficient")

@@ -6,7 +6,7 @@ This guide governs the restructured **Stage 1A → Stage 1B** science-validity p
   - **`theory_mechanism_critic` (`research`)**: Mathematical proof soundness, asymptotic scaling, physical failure-mode phase diagrams, and domain invariants (governed below).
   - **`savings_origin_auditor` (`research`)**: Forensic 3-bucket savings-origin attribution (Mechanism `A` / Compromise `B1`/`B2` / Second Ledger `C1`/`C2`), end-to-end budget conservation, cap-artifact/oracle checks, and net residual-survival grading (loads `savings-origin-audit/SKILL.md`).
 - **Stage 1B (Online Strategy, Live Novelty & Pivot Red-Team — anchored to Stage 1A's verified `residual_survival` ledger):**
-  - **`supervisor_strategist` (`self` + live `search_web`)**: Contribution novelty vs. target venue, cross-field connections, conceptual elevation, Referee #2 pre-mortem, and `candidate_pivots` (audited by the bounded 1-round blind **Pivot Red-Team Mini-Pass** against Stage 1A constraints from `baseline_killer`, `theory_mechanism_critic`, and `savings_origin_auditor`).
+  - **`novelty_strategist` (`self` + live `search_web`)**: Contribution novelty vs. target venue, cross-field connections, conceptual elevation, Referee #2 pre-mortem, and `candidate_pivots` (audited by the bounded 1-round blind **Pivot Red-Team Mini-Pass** against Stage 1A constraints from `baseline_killer`, `theory_mechanism_critic`, and `savings_origin_auditor`).
 
 All Stage 1 reviewers have **zero prose, grammar, or formatting duties** and obey the core Ground Rules (never invent data, numbers, citations, or fake theorems; cite exact locations/equations/code; pose concrete, domain-grounded questions).
 
@@ -37,13 +37,13 @@ All Stage 1 reviewers have **zero prose, grammar, or formatting duties** and obe
 
 ---
 
-## Stage 1B — `supervisor_strategist`: Senior Supervisor, Novelty, Cross-Field Connections & Research Development
+## Stage 1B — `novelty_strategist`: Live Novelty, Cross-Field Connections & Venue Strategy
 
 ### 1. Anchoring to Stage 1A Net Surviving Gains (`residual_survival`)
 Whenever Stage 1A's **Savings-Origin Ledger** (`savings_origin_auditor`) is supplied (automatically in `stage1` or via `stage1a_ledger` in standalone `stage1b`), **anchor every novelty, contribution-tier, and venue-bar judgment to the verified *net surviving gains* (`residual_survival`) rather than raw Abstract multipliers**. If a headline claim collapsed under `savings_origin_auditor`'s ledger, do NOT treat it as an established empirical win.
 
 ### 2. Contribution-by-Contribution Novelty & Venue-Bar Audit
-`supervisor_strategist` runs with `type_name="self"` (strictly read-only on repo files, no shell) and executes **2–4 targeted `search_web` queries directly** after reading the manuscript's exact equations and claims (also honoring any `prior_art_summary`; never inventing citations):
+`novelty_strategist` runs with `type_name="self"` (strictly read-only on repo files, no shell) and executes **2–4 targeted `search_web` queries directly** after reading the manuscript's exact equations and claims (also honoring any `prior_art_summary`; never inventing citations):
 - **Contribution novelty decomposition:** Classify every claimed contribution into one of five tiers:
   - `new_math_or_algorithm` — genuinely new formulation, theorem, estimator, or algorithm;
   - `cross_domain_transfer` — known technique from statistics/ML/optimization/physics ported to a new target domain with non-trivial adaptation;
@@ -73,5 +73,5 @@ Connect the work to established theory and techniques in neighboring areas to ex
 ### 5. Pre-Empting Referee #2, Candidate Pivots & Bounded Pivot Red-Team
 - **Referee #2's 3-sentence fatal objection:** Formulate the sharpest plausible rejection argument an expert referee at `target_venue` would write.
 - **Kill-shot action:** Prescribe the single highest-leverage derivation, control experiment, stress-test system, or reframing that neutralizes that fatal objection upfront.
-- **Candidate Pivots (`candidate_pivots`) & 1-Round Blind Red-Team:** Whenever `supervisor_strategist` proposes concrete reframings or pivots for the paper, emit them in `candidate_pivots`. `review_panel.py` runs an isolated 1-round Pivot Red-Team pass with live subfield `search_web` checking each Pivot against the strongest cheap baseline and Stage 1A constraints (`baseline_killer`, `theory_mechanism_critic`, and `savings_origin_auditor`) (`SURVIVES_RED_TEAM` / `VIABLE_WITH_PATCH` [1-sentence trim only] / `NEEDS_FRESH_SCREEN` / `DROP_PIVOT`; 0 survivors is valid). Never recommend `DROP_PIVOT`, and require a fresh blind Day-0 screen / Stage 1 before coding any `NEEDS_FRESH_SCREEN` lead.
+- **Candidate Pivots (`candidate_pivots`) & 1-Round Blind Red-Team:** Whenever `novelty_strategist` proposes concrete reframings or pivots for the paper, emit them in `candidate_pivots`. `review_panel.py` runs an isolated 1-round Pivot Red-Team pass with live subfield `search_web` checking each Pivot against the strongest cheap baseline and Stage 1A constraints (`baseline_killer`, `theory_mechanism_critic`, and `savings_origin_auditor`) (`SURVIVES_RED_TEAM` / `VIABLE_WITH_PATCH` [1-sentence trim only] / `NEEDS_FRESH_SCREEN` / `DROP_PIVOT`; 0 survivors is valid). Never recommend `DROP_PIVOT`, and require a fresh blind Day-0 screen / Stage 1 before coding any `NEEDS_FRESH_SCREEN` lead.
 - **Actionable supervisor questions:** Frame mentorship questions concretely so each one points to a specific derivation, diagnostic plot, ablation, or follow-up research question.

@@ -7,7 +7,7 @@ description: >-
   (`code_math_auditor` + read-only `--smoke`/`pytest`), Stage 1A (offline
   parallel blind trio: `baseline_killer` + `theory_mechanism_critic` +
   `savings_origin_auditor` with composite gate), Stage 1B (live web/arXiv
-  novelty `supervisor_strategist` anchored to `savings_origin_auditor` residual
+  novelty `novelty_strategist` anchored to `savings_origin_auditor` residual
   survival + 1-round Pivot Red-Team), Stage 2 (optional lean 3-pillar manuscript
   audit), and Stage 3 (optional decoupled prose polish). Use for pre-HPC
   code-to-math gates, baseline/theory/budget-conservation/novelty reviews,
@@ -35,9 +35,9 @@ STAGE 1A: Offline Parallel Blind Science-Validity Trio (1-3 rounds max, zero cro
         │
         ▼  [COMPOSITE STAGE 1A GATE: `CLEAN_PASS` OR `PASS_WITH_SCOPE_TRIM` (blocks on `HARD_BLOCK_COLLAPSED`)]
 STAGE 1B: Online Strategy, Live Novelty & Pivot Red-Team (anchored to `savings_origin_auditor` verified `residual_survival` ledger)
-  ──► `supervisor_strategist` (`self` — direct live recent web/arXiv search)
+  ──► `novelty_strategist` (`self` — direct live recent web/arXiv search)
         │
-        ▼  [If `supervisor_strategist` proposes candidate Pivots: 1-round blind Pivot Red-Team Mini-Pass (`self` read-only + live `search_web`)]
+        ▼  [If `novelty_strategist` proposes candidate Pivots: 1-round blind Pivot Red-Team Mini-Pass (`self` read-only + live `search_web`)]
            -> Audits each Pivot vs. cheapest baseline, Stage 1A constraints & subfield search (`SURVIVES_RED_TEAM` | `VIABLE_WITH_PATCH` | `NEEDS_FRESH_SCREEN` | `DROP_PIVOT`)
         │
         ▼
@@ -77,7 +77,7 @@ STAGE 3 (Optional Decoupled Polish — opt-in only):
 1. **Choose the stage** (default order: `stage0 → stage1a → stage1b → stage2 → stage3`):
    - **`stage0`**: Required before ANY `sbatch` / HPC job or Stage 1 review whenever executable code is present. Pass source files, configs, tests, and cluster scripts in `extra_files` (plus equations/draft in `report`). If `stage0_gate.execution_status == "blocked_by_permission"`, **the Main Agent MUST run the `< 10 s` local `--smoke` and `pytest` commands directly** before declaring Stage 0 passed.
    - **`stage1a`**: Runs the offline parallel blind trio **`baseline_killer` + `theory_mechanism_critic` + `savings_origin_auditor`** with strict exclusion fences (zero cross-talk, max 3 rounds). Evaluates the **Composite Stage 1A Gate**: `CLEAN_PASS` (`closed=true`) or `PASS_WITH_SCOPE_TRIM` (`can_advance_to_stage1b=true` — `savings_origin_auditor` confirms `SCOPED_MIXED_ORIGIN` survival with zero ledger P0s while flagging localized scope/parity trims) clears advancement to Stage 1B; `HARD_BLOCK_COLLAPSED` blocks Stage 1B until collapsed claims, hidden-ledger P0s, mathematical invalidities, or missing baselines are resolved.
-   - **`stage1b`**: Runs **`supervisor_strategist`** with 2–4 live `search_web` queries anchored to `savings_origin_auditor`'s verified `residual_survival` ledger (passed automatically in combined `stage1`, or via `stage1a_ledger` in standalone `stage1b`). Whenever `supervisor_strategist` proposes candidate Pivots, `review_panel.py` automatically runs a bounded 1-round blind **Pivot Red-Team Mini-Pass** against Stage 1A derived constraints before finalizing Stage 1B.
+   - **`stage1b`**: Runs **`novelty_strategist`** with 2–4 live `search_web` queries anchored to `savings_origin_auditor`'s verified `residual_survival` ledger (passed automatically in combined `stage1`, or via `stage1a_ledger` in standalone `stage1b`). Whenever `novelty_strategist` proposes candidate Pivots, `review_panel.py` automatically runs a bounded 1-round blind **Pivot Red-Team Mini-Pass** against Stage 1A derived constraints before finalizing Stage 1B.
    - **`stage2`** *(default = 2A + 2B together; `stage2a` / `stage2b` standalone)*: Pass both Main Text and SI in `report` plus `.bib`/manifests in `extra_files` and optional `length_budget`. When running `stage2b` standalone after Stage 2A edits, pass the Stage 2A review via `protected_requirements` so `conciseness_editor` never cuts protected facts/provenance (zero Stage 2A ping-pong).
    - **`stage3`**: **Hard Gate** — warn and stop if unresolved Stage 0, Stage 1, or Stage 2 essential science gaps exist. Pass optional `doc_type`, `target_venue`, and `voice_sample`.
 2. **Choose the mode (`review` vs. diff-scoped `recheck`)**:
@@ -91,7 +91,7 @@ Call `run_workflow` with `ScriptPath` resolved to `./scripts/review_panel.py` re
 
 `review_panel.py` automatically:
 1. Runs the 0-token pre-flight linter (`preflight_lint.py`) and attaches scoped `file:line` hits to `code_math_auditor`, `structure_narrative`, `reproducibility_code`, `prose_style`, `figures_refs_format`, `grammar_humanizer`, and `conciseness_editor` (optionally run `python ./scripts/verify_citations.py refs.bib manuscript.tex` before Stage 2 to verify arXiv/Crossref DOIs).
-2. Routes `code_math_auditor` (`self`, read-only `--smoke`/`pytest`), `supervisor_strategist` & Stage 1 Pivot Red-Team (`self`, read-only live `search_web`), and all other reviewers (`research`, strict read-only).
+2. Routes `code_math_auditor` (`self`, read-only `--smoke`/`pytest`), `novelty_strategist` & Stage 1 Pivot Red-Team (`self`, read-only live `search_web`), and all other reviewers (`research`, strict read-only).
 3. Assigns each reviewer a lean per-role JSON schema, runs a bounded 1-round blind **Pivot Red-Team Mini-Pass** whenever Stage 1/1B proposes candidate Pivots, and returns `stage_gate` (`total_p0_p1_count`, `ready_to_advance`), `stage0_gate`, `stage1a_gate`, and `pivot_red_team`.
 
 **Non-Antigravity Hosts (Claude Code / OpenAI Codex):** `review_panel.py` uses Antigravity's `run_workflow`. On Claude Code or Codex, run `python ./scripts/preflight_lint.py` and `python ./scripts/verify_citations.py` directly via shell, or export exact per-reviewer prompts and JSON schemas for your host's native subagents via `python scripts/export_panel.py export --workflow review --stage <stage> ...` (and evaluate the fail-closed gate with `export_panel.py gate`).

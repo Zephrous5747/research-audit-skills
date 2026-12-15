@@ -6,7 +6,7 @@ Upgrades:
     - Per-reviewer capability routing (`agent_type="auto"` default):
         * `code_math_auditor` (Stage 0) -> `self` (read-only on repo files;
           can execute <= 5 fast <15 s local `--smoke` / `pytest` / boundary micro-probes).
-        * `supervisor_strategist` (Stage 1B) & Stage 1 Pivot Red-Team -> `self`
+        * `novelty_strategist` (Stage 1B) & Stage 1 Pivot Red-Team -> `self`
           (read-only, no shell; live `search_web` queries for recent arXiv/journal prior art).
         * All other reviewers -> `research` (strict read-only sandbox).
     - Bounded 1-round blind Pivot Red-Team Mini-Pass in Stage 1 / Stage 1B (with live
@@ -40,7 +40,7 @@ Expected `Args` (dict passed via run_workflow):
     extra_files (str | list[str]): Auxiliary files (code, configs, tests, .bib, figures, SI).
     doc_type (str): "paper" (default), "report", "proposal", "nsf", or "nih".
     target_venue (str): Optional target journal/conference/agency.
-    prior_art_summary (str): Optional pre-compiled prior-art brief (supplied to `supervisor_strategist`, `theory_mechanism_critic`, and Pivot Red-Team).
+    prior_art_summary (str): Optional pre-compiled prior-art brief (supplied to `novelty_strategist`, `theory_mechanism_critic`, and Pivot Red-Team).
     stage1a_ledger (str): Optional path or text/JSON summary of Stage 1A `savings_origin_auditor` verified `residual_survival` ledger for standalone `stage1b` runs (auto-populated from `savings_origin_auditor` inside combined `stage1`).
     cutoff_year (int): Optional hard upper-bound year (e.g. 2025) for retrospective pre-cutoff evaluations.
     length_budget (str): Optional target page/table/figure budget (Stage 2 / 2B).
@@ -51,7 +51,7 @@ Expected `Args` (dict passed via run_workflow):
     candidate_pivots (list[dict | str]): Optional explicit pivots to audit via Stage 1/1B Pivot Red-Team.
     skip_pivot_red_team (bool): Optional; set True to skip Stage 1/1B 1-round Pivot Red-Team pass.
     reviewers (list[str]): Optional explicit override of reviewer IDs.
-    agent_type (str): "auto" (default: `code_math_auditor` & `supervisor_strategist` -> "self", others -> "research"),
+    agent_type (str): "auto" (default: `code_math_auditor` & `novelty_strategist` -> "self", others -> "research"),
         or explicit "research" / "self" override for all reviewers.
     skip_lint (bool): Optional; set True to skip 0-token pre-flight linting.
     skip_local_overlay (bool | str): Optional; "auto" (default: auto-suppresses lab
@@ -502,8 +502,8 @@ if mode == "recheck" and not has_recheck_inputs:
 STAGE_DEFAULT_REVIEWERS = {
     "stage0": ["code_math_auditor"],
     "stage1a": ["baseline_killer", "theory_mechanism_critic", "savings_origin_auditor"],
-    "stage1b": ["supervisor_strategist"],
-    "stage1": ["baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist"],
+    "stage1b": ["novelty_strategist"],
+    "stage1": ["baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "novelty_strategist"],
     # Slimmed Stage 2 default (3 high-signal computational-paper audits; prose_style/figures_refs_format/grammar_humanizer decoupled as opt-in polish):
     #   1) Skimmability & Narrative: structure_narrative + average_reader (2-pass flash)
     #   2) Provenance, Main<->SI Spec Sync & Citations: reproducibility_code + claims_definitions
@@ -533,18 +533,18 @@ STRICT_OFFLINE_REVIEWERS = {"student_reviewer"}
 
 # Per-reviewer default sandbox routing:
 #   - code_math_auditor (Stage 0): `self` for read-only local execution (--smoke, pytest, micro-probes)
-#   - supervisor_strategist (Stage 1B): `self` for live `search_web` prior-art sweeps
+#   - novelty_strategist (Stage 1B): `self` for live `search_web` prior-art sweeps
 #   - All others: `research` (strict offline read-only sandbox)
 REVIEWER_DEFAULT_AGENT_TYPE = {
     "code_math_auditor": "self",
-    "supervisor_strategist": "self",
+    "novelty_strategist": "self",
 }
 
 STAGE_DESCRIPTIONS = {
     "stage0": "STAGE 0 (Code-to-Math Alignment, Fail-Loud, Symmetry & Pre-Flight Smoke Gate)",
     "stage1a": "STAGE 1A (Offline Parallel Blind Science-Validity Trio: baseline_killer + theory_mechanism_critic + savings_origin_auditor)",
     "stage1b": "STAGE 1B (Online Strategy, Live Novelty & Pivot Red-Team Gate — Anchored to Stage 1A Residual Survival)",
-    "stage1": "STAGE 1 (Combined Science Core & PI Supervision Gate — Blind Stage 1A Trio -> Anchored Stage 1B supervisor_strategist + Pivot Red-Team)",
+    "stage1": "STAGE 1 (Combined Science Core & PI Supervision Gate — Blind Stage 1A Trio -> Anchored Stage 1B novelty_strategist + Pivot Red-Team)",
     "stage2": "STAGE 2 (Lean Computational-Paper Audit: Skimmability, Provenance/Spec-Sync & Compression)",
     "stage2a": "STAGE 2A (Skimmability, Provenance & Main<->SI Spec-Sync Audit)",
     "stage2b": "STAGE 2B (Ruthless Compression & Triage Pass — Main Text & SI Squeeze, Anti-Ping-Pong Safe)",
@@ -887,9 +887,9 @@ Populate `theory_verdict`, `p0_count`, `p0_p1_count`, `findings`, and `research_
         ),
     },
     {
-        "id": "supervisor_strategist",
-        "role": "Stage 1B: Senior Supervisor, Live Novelty, Cross-Field & Strategy",
-        "review_focus": f"""You act as an experienced senior research supervisor and top-journal referee ({VENUES_HINT}) running STAGE 1B (Online Strategy, Live Novelty & Venue-Bar Audit, Cross-Field Knowledge, Conceptual Elevation & Research Development).
+        "id": "novelty_strategist",
+        "role": "Stage 1B: Live Novelty, Cross-Field & Venue Strategist",
+        "review_focus": f"""You act as an experienced domain strategist and top-journal referee ({VENUES_HINT}) running STAGE 1B (Online Strategy, Live Novelty & Venue-Bar Audit, Cross-Field Knowledge, Conceptual Elevation & Research Development).
 You have ZERO prose, grammar, or formatting duties.
 
 STAGE 1A RESIDUAL-SURVIVAL ANCHORING (CRITICAL):
@@ -913,8 +913,8 @@ LIVE PRIOR-ART SEARCH CAPABILITY (STRICTLY READ-ONLY — NO FILE EDITS, NO SHELL
    - Any concrete Pivot or reframing you propose in `candidate_pivots` will undergo an automated 1-round blind Pivot Red-Team check in Phase 2 against Stage 1A constraints (`baseline_killer`, `theory_mechanism_critic`, and `savings_origin_auditor`).
 4. PRE-EMPTING REFEREE #2 (populate `referee2_fatal_objection`):
    - Full multi-point pre-mortem: Referee #2's sharpest 3-sentence rejection objection + the single highest-leverage kill-shot action to neutralize it upfront.
-5. SUPERVISOR QUESTIONS FOR RESEARCH DEVELOPMENT (populate `research_development_questions`).""",
-        "recheck_focus": """Check every prior Stage 1B P0/P1 novelty, venue-bar, prior-art overlap, cross-field positioning, simplification/elevation, and Referee #2 issue from `supervisor_strategist`, anchored to any updated Stage 1A Savings-Origin residual-survival ledger. Run 1-2 quick `search_web` checks ONLY if new claims/methods were added in the revision (strictly no edits or shell commands). Re-populate `novelty_assessment` and verify Referee #2's fatal objection was neutralized substantively rather than cosmetically.""",
+5. STRATEGIC QUESTIONS FOR RESEARCH DEVELOPMENT (populate `research_development_questions`).""",
+        "recheck_focus": """Check every prior Stage 1B P0/P1 novelty, venue-bar, prior-art overlap, cross-field positioning, simplification/elevation, and Referee #2 issue from `novelty_strategist`, anchored to any updated Stage 1A Savings-Origin residual-survival ledger. Run 1-2 quick `search_web` checks ONLY if new claims/methods were added in the revision (strictly no edits or shell commands). Re-populate `novelty_assessment` and verify Referee #2's fatal objection was neutralized substantively rather than cosmetically.""",
     },
     {
         "id": "conciseness_editor",
@@ -1638,7 +1638,7 @@ def build_schema(reviewer_id: str, run_mode: str, reader_two_pass: bool = False)
         for k in ("savings_origin_ledger", "overall_ledger_verdict", "p0_count", "p0_p1_count"):
             if k not in req:
                 req.append(k)
-    elif reviewer_id == "supervisor_strategist":
+    elif reviewer_id == "novelty_strategist":
         props["live_search_status"] = {
             "type": "string",
             "enum": ["searched_live", "used_supplied_brief", "blocked_or_offline"],
@@ -2203,14 +2203,14 @@ def build_inputs_block(reviewer_id: str, report_paths_override=None, stage1a_led
     ]
     if target_venue and reviewer_id != "student_reviewer":
         lines.append(f"Target venue / agency: {target_venue}")
-    if prior_art_summary and reviewer_id in ("supervisor_strategist", "theory_mechanism_critic"):
+    if prior_art_summary and reviewer_id in ("novelty_strategist", "theory_mechanism_critic"):
         lines.append(
             "Supplied live web/arXiv prior-art brief "
             "(if file path, read it; otherwise treat as text — never invent citations):\n"
             + prior_art_summary
         )
     effective_ledger = (stage1a_ledger_override or stage1a_ledger_text).strip()
-    if effective_ledger and reviewer_id == "supervisor_strategist":
+    if effective_ledger and reviewer_id == "novelty_strategist":
         lines.append(
             "Verified Stage 1A Savings-Origin & Residual-Survival Ledger (`savings_origin_auditor` — anchor novelty & venue-bar "
             "judgments strictly to verified net surviving gains, not raw Abstract numbers; if file path, read it):\n"
@@ -2235,7 +2235,7 @@ def build_inputs_block(reviewer_id: str, report_paths_override=None, stage1a_led
         "baseline_killer",
         "theory_mechanism_critic",
         "savings_origin_auditor",
-        "supervisor_strategist",
+        "novelty_strategist",
         "structure_narrative",
         "reproducibility_code",
         "figures_refs_format",
@@ -2533,7 +2533,7 @@ log(
 
 
 def _format_savings_origin_summary(ledger_rev) -> str:
-    """Format `savings_origin_auditor`'s verified residual_survival ledger into a compact anchor brief for Stage 1B (`supervisor_strategist`)."""
+    """Format `savings_origin_auditor`'s verified residual_survival ledger into a compact anchor brief for Stage 1B (`novelty_strategist`)."""
     if not isinstance(ledger_rev, dict):
         return ""
     verdict = ledger_rev.get("overall_ledger_verdict", "UNKNOWN")
@@ -2624,8 +2624,8 @@ async def _run_reviewer(r, stage1a_ledger_override: str = ""):
 
 _STAGE1A_OFFLINE_IDS = {"baseline_killer", "theory_mechanism_critic", "savings_origin_auditor"}
 _stage1a_batch = [r for r in active_reviewers if r["id"] in _STAGE1A_OFFLINE_IDS]
-_stage1b_batch = [r for r in active_reviewers if r["id"] == "supervisor_strategist"]
-_other_batch = [r for r in active_reviewers if r["id"] not in _STAGE1A_OFFLINE_IDS and r["id"] != "supervisor_strategist"]
+_stage1b_batch = [r for r in active_reviewers if r["id"] == "novelty_strategist"]
+_other_batch = [r for r in active_reviewers if r["id"] not in _STAGE1A_OFFLINE_IDS and r["id"] != "novelty_strategist"]
 
 if _stage1a_batch and _stage1b_batch and not _other_batch:
     # Combined Stage 1: run Stage 1A trio strictly blind in parallel first, then anchor Stage 1B to savings_origin_auditor's residual_survival ledger
@@ -2633,7 +2633,7 @@ if _stage1a_batch and _stage1b_batch and not _other_batch:
     ledger_phase1 = next((rev for rev in stage1a_reviews if rev.get("reviewer_id") == "savings_origin_auditor"), None)
     auto_ledger = _format_savings_origin_summary(ledger_phase1) if ledger_phase1 is not None else ""
     if auto_ledger:
-        log("Stage 1B Anchoring: Passing `savings_origin_auditor` verified residual_survival ledger summary into `supervisor_strategist`.")
+        log("Stage 1B Anchoring: Passing `savings_origin_auditor` verified residual_survival ledger summary into `novelty_strategist`.")
     stage1b_reviews = await parallel(_stage1b_batch, lambda r: _run_reviewer(r, stage1a_ledger_override=auto_ledger))
     by_id = {rev.get("reviewer_id"): rev for rev in (stage1a_reviews + stage1b_reviews)}
     reviews = [by_id[r["id"]] for r in active_reviewers if r["id"] in by_id]
@@ -2755,14 +2755,14 @@ def _enforce_offline_search_status(payload, resolved_type: str, has_brief: bool,
 
 
 for rev in reviews:
-    if rev.get("reviewer_id") == "supervisor_strategist":
+    if rev.get("reviewer_id") == "novelty_strategist":
         _enforce_offline_search_status(
-            rev, resolve_agent_type("supervisor_strategist"), bool(prior_art_summary), "supervisor_strategist"
+            rev, resolve_agent_type("novelty_strategist"), bool(prior_art_summary), "novelty_strategist"
         )
 
 pivot_red_team = None
 if stage in ("stage1", "stage1b") and mode == "review" and not skip_pivot_red_team:
-    supervisor_rev = next((rev for rev in reviews if rev.get("reviewer_id") == "supervisor_strategist"), {})
+    supervisor_rev = next((rev for rev in reviews if rev.get("reviewer_id") == "novelty_strategist"), {})
     raw_stage1_pivots = explicit_pivots if explicit_pivots is not None else supervisor_rev.get("candidate_pivots", [])
     if raw_stage1_pivots:
         phase(f"Stage 1 Pivot Red-Team Mini-Pass ({len(raw_stage1_pivots)} Candidate Pivot(s))")
@@ -2998,14 +2998,14 @@ if any(x is not None for x in (baseline_rev, theory_rev, ledger_rev)):
     if composite_verdict == "CLEAN_PASS":
         next_action = (
             "CLEAN_PASS — zero P0/P1 issues across Stage 1A (`baseline_killer`/`theory_mechanism_critic`/`savings_origin_auditor`) "
-            "and CLEAN_CONSERVED budget ledger. Close Stage 1A and proceed immediately to Stage 1B (`supervisor_strategist` + Pivot Red-Team)."
+            "and CLEAN_CONSERVED budget ledger. Close Stage 1A and proceed immediately to Stage 1B (`novelty_strategist` + Pivot Red-Team)."
         )
     elif composite_verdict == "PASS_WITH_SCOPE_TRIM":
         next_action = (
             f"PASS_WITH_SCOPE_TRIM — core mechanism survives in a scoped regime "
             f"(savings_origin={ledger_verdict or 'not_run'}, baseline={baseline_verdict or 'not_run'}, theory={theory_verdict or 'not_run'}; "
             f"{composite_p0} P0 / {composite_p0_p1} total P0+P1 localized scope/baseline/parity fix(es)). "
-            f"May advance to Stage 1B (`supervisor_strategist` anchored to `savings_origin_auditor` residual_survival) "
+            f"May advance to Stage 1B (`novelty_strategist` anchored to `savings_origin_auditor` residual_survival) "
             f"while executing targeted scope trims and diff-scoped recheck (iteration={iteration + 1}) before Stage 2."
         )
     elif stage == "stage1a" and iteration >= MAX_STAGE1A_ITERATIONS:
@@ -3107,7 +3107,7 @@ if stage1a_gate and not stage1a_gate["closed"]:
         f"p0_p1={stage1a_gate['p0_p1_count']})"
     )
 
-supervisor_rev = _find_reviewer(reviews, "supervisor_strategist")
+supervisor_rev = _find_reviewer(reviews, "novelty_strategist")
 supervisor_search = supervisor_rev.get("live_search_status") if supervisor_rev else None
 prt_search = pivot_red_team.get("live_search_status") if pivot_red_team else None
 search_verification_required = (supervisor_search == "blocked_or_offline") or (prt_search == "blocked_or_offline")
@@ -3116,7 +3116,7 @@ if supervisor_rev:
     if nov_v == "OVERLAP_OR_INCREMENTAL_RISK":
         blocking_reasons.append("novelty_verdict=OVERLAP_OR_INCREMENTAL_RISK")
     if supervisor_search == "blocked_or_offline":
-        blocking_reasons.append("supervisor_strategist_live_search=blocked_or_offline")
+        blocking_reasons.append("novelty_strategist_live_search=blocked_or_offline")
 if prt_search == "blocked_or_offline":
     blocking_reasons.append("pivot_red_team_live_search=blocked_or_offline")
 

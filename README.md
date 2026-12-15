@@ -2,7 +2,7 @@
 
 **Pre-compute & scientific-validity auditing for quantitative and computational research** — catch broken code-to-math assumptions, handicapped baselines, and scooped ideas *before* burning HPC hours or drafting a paper.
 
-Core pipeline: **Idea Screen → Code-to-Math Gate (Stage 0: `code_math_auditor`) → Blind Science-Validity Trio (Stage 1A: `baseline_killer` + `theory_mechanism_critic` + `savings_origin_auditor`) → Live Novelty & Pivot Red-Team (Stage 1B: `supervisor_strategist` anchored to `savings_origin_auditor` residual survival)**, plus a lean optional manuscript audit (Stage 2–3) as a companion side-product.
+Core pipeline: **Idea Screen → Code-to-Math Gate (Stage 0: `code_math_auditor`) → Blind Science-Validity Trio (Stage 1A: `baseline_killer` + `theory_mechanism_critic` + `savings_origin_auditor`) → Live Novelty & Pivot Red-Team (Stage 1B: `novelty_strategist` anchored to `savings_origin_auditor` residual survival)**, plus a lean optional manuscript audit (Stage 2–3) as a companion side-product.
 
 ## Why This Exists
 
