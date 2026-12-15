@@ -158,7 +158,7 @@ To keep reports crisp, verifiable, and actionable, every finding carries both a 
    - **Recheck mode (`mode="recheck"`):** Supply `previous_review` + `git_ref` or `diff_file` to verify only open items and newly edited lines while retaining each pass's scope boundary and compact lens checklist (anti-goalpost-shifting; diffs exceeding `24,000` chars emit an explicit warning in `diff_warnings`).
 2. **Non-Antigravity Hosts (Claude Code / OpenAI Codex / DeepSeek / Kimi):**
    - Export exact per-pass prompts, schemas, and `manifest.json` via `python scripts/export_panel.py export --workflow clarity --main-files <main> --si-files <si> --bib-files <bib> --out-dir .clarity_prompts`, dispatch each prompt as an isolated read-only subagent, and evaluate the fail-closed gate via `python scripts/export_panel.py gate --workflow clarity --manifest .clarity_prompts/manifest.json --results-dir .clarity_results`.
-   - Or run directly on DeepSeek / Kimi / any OpenAI-compatible endpoint via `python scripts/run_openai_compat.py run --provider deepseek|kimi --workflow clarity --main-files <main> --si-files <si> --bib-files <bib> --out-dir .audit_clarity`.
+   - Or run the exported `manifest.json` directly on DeepSeek / Kimi / any OpenAI-compatible endpoint via `python scripts/run_openai_compat.py --provider deepseek|kimi --manifest .clarity_prompts/manifest.json --out-dir .clarity_results`.
 
 ---
 

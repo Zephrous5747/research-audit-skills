@@ -2989,8 +2989,8 @@ def test_export_panel_clarity_screen_ledger_and_manifest_completeness(tmp_path):
     assert g_scr["ready_to_advance"] is False
 
 
-def test_run_openai_compat_deepseek_kimi_guards_retries_and_web_search(tmp_path):
-    """Verify zero-dep OpenAI-compatible runner handles DeepSeek <think>, retries, fail-closed guards, and Kimi $web_search."""
+def test_run_openai_compat_deepseek_kimi_guards_retries_and_brief(tmp_path):
+    """Verify lean zero-dep OpenAI-compatible runner handles <think>, alternating retries, fail-closed guards, and dry-run."""
     ep = _load_script_module("export_panel_runner", "scripts/export_panel.py")
     runner = _load_script_module("run_openai_compat_test", "scripts/run_openai_compat.py")
 
@@ -3021,9 +3021,7 @@ def test_run_openai_compat_deepseek_kimi_guards_retries_and_web_search(tmp_path)
     def stub_deepseek_stage0(endpoint, api_key, payload, timeout=300):
         seen_payloads.append(json.loads(json.dumps(payload)))
         if len(seen_payloads) == 1:
-            # First call omits required keys -> triggers corrective retry
             return {"choices": [{"finish_reason": "stop", "message": {"content": "<think>hmm</think>{\"reviewer_id\": \"code_math_auditor\"}"}}]}
-        # Second call returns valid schema, but tries to claim `executed_passed` without a shell!
         valid = {
             "reviewer_id": "code_math_auditor",
             "reviewer_role": "Code-to-Math Alignment Auditor",
@@ -3048,22 +3046,19 @@ def test_run_openai_compat_deepseek_kimi_guards_retries_and_web_search(tmp_path)
         retries=2,
         http_fn=stub_deepseek_stage0,
     )
-    # deepseek-reasoner must omit temperature
     assert "temperature" not in seen_payloads[0]
-    # Retry call must strictly alternate roles: system, user, assistant, user
     assert [m["role"] for m in seen_payloads[1]["messages"]] == ["system", "user", "assistant", "user"]
-    # Post-guard must force execution_status -> blocked_by_permission and Stage 0 gate must fail closed
     saved_s0 = json.loads((s0_results / "01_code_math_auditor.json").read_text(encoding="utf-8"))
     assert saved_s0["execution_status"] == "blocked_by_permission"
     assert summary_s0["gate"]["ready_to_advance"] is False
     assert (s0_results / "gate_result.json").is_file() and (s0_results / "run_summary.json").is_file()
 
-    # 4. Stage 1B Kimi run:
+    # 4. Stage 1B Kimi runs:
     # (a) Offline without prior_art_summary -> post-guard forces blocked_or_offline -> gate blocks
     s1b_prompts = tmp_path / "s1b_prompts"
     ep.export_prompts("review", {"stage": "stage1b", "report": [str(report_tex)]}, s1b_prompts)
 
-    def stub_offline_1b(endpoint, api_key, payload, timeout=300):
+    def stub_1b(endpoint, api_key, payload, timeout=300):
         resp = {
             "reviewer_id": "novelty_strategist",
             "reviewer_role": "Novelty & Literature Strategist",
@@ -3087,69 +3082,30 @@ def test_run_openai_compat_deepseek_kimi_guards_retries_and_web_search(tmp_path)
         s1b_off_res,
         kimi_cfg,
         base_dir=tmp_path,
-        enable_kimi_web_search=False,
-        http_fn=stub_offline_1b,
+        http_fn=stub_1b,
     )
     saved_off = json.loads((s1b_off_res / "01_novelty_strategist.json").read_text(encoding="utf-8"))
     assert saved_off["live_search_status"] == "blocked_or_offline"
     assert sum_off["gate"]["ready_to_advance"] is False
 
-    # (b) With --enable-kimi-web-search -> handles multi-turn $web_search tool_calls echo and preserves searched_live
-    kimi_calls = []
-
-    def stub_kimi_web(endpoint, api_key, payload, timeout=300):
-        kimi_calls.append(json.loads(json.dumps(payload)))
-        if len(kimi_calls) == 1:
-            assert payload["tools"][0]["function"]["name"] == "$web_search"
-            return {
-                "choices": [
-                    {
-                        "finish_reason": "tool_calls",
-                        "message": {
-                            "role": "assistant",
-                            "content": "",
-                            "tool_calls": [
-                                {
-                                    "id": "call_ws_1",
-                                    "type": "function",
-                                    "function": {"name": "$web_search", "arguments": "{\"search_result\": {\"query\": \"test\"}}"},
-                                }
-                            ],
-                        },
-                    }
-                ]
-            }
-        # Second turn must echo the tool result back
-        assert kimi_calls[1]["messages"][-1]["role"] == "tool"
-        assert kimi_calls[1]["messages"][-1]["tool_call_id"] == "call_ws_1"
-        resp = {
-            "reviewer_id": "novelty_strategist",
-            "reviewer_role": "Novelty & Literature Strategist",
-            "summary": "Verified via live search.",
-            "findings": [],
-            "live_search_status": "searched_live",
-            "novelty_assessment": {
-                "novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR",
-                "target_venue_bar_analysis": "Meets bar.",
-                "irreducible_new_idea": "Core estimator.",
-                "contributions": [],
-            },
-        }
-        return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(resp)}}]}
-
-    s1b_web_res = tmp_path / "s1b_web_res"
-    sum_web = runner.execute_manifest(
-        s1b_prompts / "manifest.json",
-        s1b_web_res,
+    # (b) With supplied prior_art_summary -> post-guard coerces searched_live -> used_supplied_brief -> gate passes
+    s1b_brief_prompts = tmp_path / "s1b_brief_prompts"
+    ep.export_prompts(
+        "review",
+        {"stage": "stage1b", "report": [str(report_tex)], "prior_art_summary": "Checked arXiv 2024-2026: no overlap."},
+        s1b_brief_prompts,
+    )
+    s1b_brief_res = tmp_path / "s1b_brief_res"
+    sum_brief = runner.execute_manifest(
+        s1b_brief_prompts / "manifest.json",
+        s1b_brief_res,
         kimi_cfg,
         base_dir=tmp_path,
-        enable_kimi_web_search=True,
-        http_fn=stub_kimi_web,
+        http_fn=stub_1b,
     )
-    saved_web = json.loads((s1b_web_res / "01_novelty_strategist.json").read_text(encoding="utf-8"))
-    assert saved_web["live_search_status"] == "searched_live"
-    assert sum_web["gate"]["ready_to_advance"] is True
-    assert len(kimi_calls) == 2
+    saved_brief = json.loads((s1b_brief_res / "01_novelty_strategist.json").read_text(encoding="utf-8"))
+    assert saved_brief["live_search_status"] == "used_supplied_brief"
+    assert sum_brief["gate"]["ready_to_advance"] is True
 
     # 5. Dry-run executes with zero HTTP calls and zero API keys
     sum_dry = runner.execute_manifest(

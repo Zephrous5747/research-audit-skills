@@ -40,8 +40,8 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 | :--- | :--- | :--- | :--- |
 | **`code-math-alignment`, `baseline-killer-audit`, `savings-origin-audit` & `manuscript-clarity-audit` (`SKILL.md`)** | Native | Native | Exported prompts + schemas via `scripts/export_panel.py` |
 | **CLI tools (`preflight_lint.py`, `verify_citations.py`)** | Native (Python stdlib) | Native (Python stdlib) | Native (Python stdlib) |
-| **Parallel multi-agent workflows (`screen_idea.py`, `review_panel.py`, `run_idea_loop.py`, `clarity_audit.py`)** | Native via `run_workflow` | Export exact prompts/schemas (`scripts/export_panel.py`), dispatch with host subagents, run `--manifest` fail-closed gate | Native zero-dependency parallel runner (`scripts/run_openai_compat.py`) with `<think>` stripping, schema retries, offline fail-closed guards, optional Kimi `$web_search`, and automatic gate evaluation |
-| **Local `--smoke` shell execution (Stage 0) & live web search (Stage 1B / `screen`)** | Native | Native via host tools | Headless API runs fail closed on unexecuted code (`blocked_by_permission`) and unverified web search (`blocked_or_offline`) unless you supply a pre-searched `--prior-art-summary` or enable Kimi `--enable-kimi-web-search` |
+| **Parallel multi-agent workflows (`screen_idea.py`, `review_panel.py`, `run_idea_loop.py`, `clarity_audit.py`)** | Native via `run_workflow` | Export exact prompts/schemas (`scripts/export_panel.py`), dispatch with host subagents, run `--manifest` fail-closed gate | Export via `scripts/export_panel.py`, then execute `manifest.json` in parallel via minimal zero-dep `scripts/run_openai_compat.py` (`<think>` strip, alternating-role schema retries, offline fail-closed guards, automatic gate) |
+| **Local `--smoke` shell execution (Stage 0) & live web search (Stage 1B / `screen`)** | Native | Native via host tools *(also works when pointing Claude Code / Codex / OpenCode at DeepSeek or Kimi API endpoints)* | Headless API runs fail closed on unexecuted code (`blocked_by_permission`) and unverified web search (`blocked_or_offline`) unless you supply `--prior-art-summary` |
 
 ## Quick Install
 
@@ -86,11 +86,10 @@ python scripts/export_panel.py export --workflow review --stage stage1b --report
 python scripts/export_panel.py export --workflow clarity --main-files manuscript.tex --si-files supplement.tex --bib-files refs.bib --out-dir .audit_clarity
 python scripts/export_panel.py gate --workflow clarity --manifest .audit_clarity/manifest.json --results-dir .audit_clarity/results
 
-# Zero-dependency parallel runner for DeepSeek, Kimi (Moonshot AI / CN), OpenAI, OpenRouter & custom endpoints
-# Set DEEPSEEK_API_KEY or MOONSHOT_API_KEY (add --dry-run to preview requests with 0 tokens)
-python scripts/run_openai_compat.py run --provider deepseek --workflow review --stage stage1a --report manuscript.tex --extra-files src/ --out-dir .audit_deepseek
-python scripts/run_openai_compat.py run --provider kimi --enable-kimi-web-search --workflow review --stage stage1b --report manuscript.tex --stage1a-ledger .audit_deepseek/results --out-dir .audit_kimi_1b
-python scripts/run_openai_compat.py run --provider kimi --workflow clarity --main-files manuscript.tex --si-files supplement.tex --bib-files refs.bib --out-dir .audit_kimi_clarity
+# Minimal zero-dep runner for DeepSeek, Kimi (Moonshot AI / CN), OpenAI, OpenRouter & custom endpoints
+# Set DEEPSEEK_API_KEY or MOONSHOT_API_KEY (add --dry-run to preview payloads with 0 tokens)
+python scripts/run_openai_compat.py --provider deepseek --manifest .audit_stage1a/manifest.json --out-dir .audit_stage1a/results
+python scripts/run_openai_compat.py --provider kimi --manifest .audit_clarity/manifest.json --out-dir .audit_clarity/results
 ```
 
 ## Optional: Lab Customization & Testing

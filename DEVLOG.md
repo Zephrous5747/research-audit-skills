@@ -224,13 +224,13 @@ Newest entries last. Records architectural milestones, prompt/schema refinements
 
 - **Semantic Reviewer Rename:** Renamed Stage 1B reviewer ID `supervisor_strategist` $\to$ `novelty_strategist` (role title: *"Stage 1B: Live Novelty, Cross-Field & Venue Strategist"*; blocking tag: `novelty_strategist_live_search=blocked_or_offline`) across `scientific-report-review`, `scripts/export_panel.py`, `README.md`, and `tests/test_skills_suite.py` to remove `"supervisor"` and reflect its live novelty, cross-field, and venue-strategy behavior directly.
 
-## 2026-12-15 — Cross-Host Compatibility Patch (`export_panel.py` + `run_openai_compat.py` for Claude Code, Codex, DeepSeek & Kimi)
+## 2026-12-15 — Cross-Host Compatibility Patch (`v0.2.0-beta.6`: `export_panel.py` + Lean `run_openai_compat.py`)
 
 - **`scripts/export_panel.py` Parity & Fail-Closed Upgrades:**
   - Added `--workflow clarity` (`manuscript-clarity-audit/scripts/clarity_audit.py`) with `--main-files`, `--si-files`, `--bib-files`, `--figure-files`, plus `evaluate_clarity_gate` and `evaluate_screen_gate`.
   - Added `--manifest` completeness enforcement to `gate` across `review`, `clarity`, and `screen` (crashed/missing non-advisory subagents fail closed with `AUDIT_INCOMPLETE`).
   - Added first-class CLI flags `--stage1a-ledger` (plus `extract-ledger` subcommand) for real Stage 1A $\to$ Stage 1B anchoring, `--reviewers`, `--reader-report`, `--prior-art-summary`, and `--candidate-pivots` / `--include-pivot-red-team`, plus per-agent capability metadata (`requires_vision`, `advisory`, `required_fields`) in `manifest.json`.
-- **New Zero-Dependency OpenAI-Compatible Runner (`scripts/run_openai_compat.py`):**
-  - Built-in presets for `deepseek`, `kimi` (Moonshot AI global), `kimi-cn`, `openai`, `openrouter`, and `custom` endpoints using Python stdlib only.
-  - Provides bounded local file context inlining (plus optional PDF text extraction), DeepSeek/Kimi `<think>` block stripping & fenced-JSON extraction, schema required-key validation with corrective retries, optional Moonshot `$web_search` tool-echo support, atomic JSON writes, and strict fail-closed offline post-guards (blocks headless hallucination of `executed_passed` or `searched_live`).
-- **`scripts/manage_skills.py` Install & Symlink Fixes:** `install` now bundles `scripts/export_panel.py` and `scripts/run_openai_compat.py` alongside the 7 installed skills and handles symlinked skill directories safely without crashing on `shutil.rmtree`.
+- **Lean Zero-Dependency OpenAI-Compatible Runner (`scripts/run_openai_compat.py`, ~350 lines):**
+  - Minimal manifest-only runner (`--manifest` + `--provider deepseek|kimi|kimi-cn|openai|openrouter|custom`) using Python stdlib only — zero duplicate CLI wrappers, zero third-party PDF/tool-protocol bloat, zero changes to core skill prompts.
+  - Preserves bounded plain-text file inlining, DeepSeek/Kimi `<think>` block stripping & fenced-JSON extraction, schema required-key validation with alternating-role (`user`/`assistant`/`user`) corrective retries, atomic JSON writes, fail-closed offline post-guards (`blocked_by_permission` / `blocked_or_offline` / `used_supplied_brief`), and automatic `--manifest` gate evaluation.
+- **`scripts/manage_skills.py` Install & Symlink/Junction Fixes:** `install` now bundles `scripts/export_panel.py` and `scripts/run_openai_compat.py` alongside the 7 installed skills and handles POSIX symlinks and Windows NTFS directory junctions safely without crashing on `shutil.rmtree`.
