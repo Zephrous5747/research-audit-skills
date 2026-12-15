@@ -608,14 +608,85 @@ RE_ANCHOR_CUE = re.compile(
     r"(?:\\(?:sub)*section\*?\{|^#{1,4}\s+|\\begin\{(?:figure|table)\*?\}|\\ref\{(?:fig|tab)[^}]*\}|\b(?:Figs?\.|Figures?|Tables?|Tabs?\.)\s*\d+)",
     re.IGNORECASE,
 )
+RE_NON_DATA_REFS = re.compile(
+    r"\\(?:cite[a-z]*|ref|eqref|label|url|nolinkurl)(?:\[[^\]]*\])?\{[^}]*\}"
+    r"|\\href\{[^}]*\}\{[^}]*\}"
+    r"|\b(?:Sections?|Secs?\.|Tables?|Tabs?\.|Figures?|Figs?\.|Equations?|Eqs?\.|Refs?\.|Steps?|Stages?|Tiers?|Rounds?|Blocks?|Panels?)\s*~?\s*(?:S?\d+[a-z]?|[IVX]+)\b",
+    re.IGNORECASE,
+)
+RE_NUM_QUANTITY = re.compile(
+    r"(?:(?<!\w)\d+(?:(?:,|\{,\})\d{3})*(?:\.\d+)?\s*(?:\\times|×)\s*10\^\{?-?\d+\}?"
+    r"|(?<!\w)10\^\{?-?\d+\}?"
+    r"|(?<!\w)\d+(?:(?:,|\{,\})\d{3})*(?:\.\d+)?(?:\s*(?:\\?%|\\times|×))?)"
+)
+RE_SENT_PROTECT = re.compile(r"\b(Eqs?|Figs?|Tabs?|Secs?|Refs?|vs|e\.g|i\.e|al|No|St|Dr|Prof)\.", re.IGNORECASE)
+RE_UNWRAP_TAG_FMT = re.compile(r"\\(?:textbf|texttt|textsf|mbox|emph|mathrm)\{([^{}]*)\}")
+RE_TAG_CANDIDATE = re.compile(
+    r"(?:(?<![A-Za-z0-9_-])(?:\+[A-Za-z][A-Za-z0-9-]{1,}|-[A-Z]{2,}[A-Za-z0-9-]*)\b"
+    r"|\b[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+\b"
+    r"|\b[A-Z]{2,}[0-9]*\b)"
+)
+TAG_BURST_STOPWORDS = {
+    "II", "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII",
+    "SI", "SD", "CI", "ID", "GB", "MB", "KB", "TB", "RAM", "CPU", "GPU",
+    "PDF", "DOI", "URL", "API", "JSON", "JSONL", "CSV", "RSS", "NO", "OR", "IN", "ON", "TO", "OF", "AS", "BY", "AT",
+}
+
+
+def _count_paragraph_numbers(para_text):
+    """Count data/numeric quantities in prose while ignoring citations, cross-refs, and chemical/index subscripts."""
+    txt = RE_NON_DATA_REFS.sub(" ", para_text)
+    txt = re.sub(r"\\begin\{[^}]+\}|\\end\{[^}]+\}", " ", txt)
+    # Replace sci-notation quantities first with a sentinel so stripping subscripts/superscripts won't drop exponents
+    sci_hits = len(re.findall(r"(?:\d+(?:\.\d+)?\s*(?:\\times|×)\s*)?10\^\{?-?\d+\}?", txt))
+    txt = re.sub(r"(?:\d+(?:\.\d+)?\s*(?:\\times|×)\s*)?10\^\{?-?\d+\}?", " ", txt)
+    # Strip LaTeX subscripts/superscripts (e.g., H$_2$O, p_2, x^0, \ell_\infty) and commands
+    txt = re.sub(r"[_^](?:\{[^}]*\}|[A-Za-z0-9])", " ", txt)
+    txt = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?", " ", txt)
+    return sci_hits + len(RE_NUM_QUANTITY.findall(txt))
+
+
+def _find_tag_burst_sentences(para_text):
+    """Return list of (distinct_tags, sample_tags) for sentences packing >=5 method tags/acronyms."""
+    txt = RE_NON_DATA_REFS.sub(" ", para_text)
+    # Unwrap formatting commands that commonly wrap method tags (\textbf{SG-SE-CS}, \mbox{-ALT})
+    for _ in range(2):
+        txt = RE_UNWRAP_TAG_FMT.sub(r" \1 ", txt)
+    # Replace inline math with a lowercase word token so e.g. `$\rho$-good` doesn't look like a standalone `-tag`
+    txt = RE_INLINE_MATH.sub(" math ", txt)
+    txt = re.sub(r"--+|—", " ", txt)
+    txt = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?(?:\{[^}]*\})?", " ", txt)
+    protected = RE_SENT_PROTECT.sub(r"\1<DOT>", txt)
+    hits = []
+    for sent in re.split(r"[.!?]+(?:\s+|$)", protected):
+        sent = sent.replace("<DOT>", ".").strip()
+        if not sent:
+            continue
+        tags = []
+        seen = set()
+        for m in RE_TAG_CANDIDATE.finditer(sent):
+            tok = m.group(0).strip()
+            # Skip hyphenated ordinary prose compounds without an uppercase/numeric tag core (e.g., "Single-core")
+            if "-" in tok and not re.search(r"[A-Z]{2,}|^[+-]|[0-9]", tok):
+                continue
+            if tok in TAG_BURST_STOPWORDS or tok.upper() in TAG_BURST_STOPWORDS:
+                continue
+            if tok not in seen:
+                seen.add(tok)
+                tags.append(tok)
+        if len(tags) >= 5:
+            hits.append((len(tags), tags[:6]))
+    return hits
 
 
 def lint_storyflow_load(files, base_dir=None):
-    """0-token structural cognitive-load proxies for `structure_narrative` (math walls, symbol bursts, unanchored stretches)."""
+    """0-token structural cognitive-load proxies for `structure_narrative` and `conciseness_editor`."""
     out = {
         "math_walls": [],
         "symbol_density_spikes": [],
         "unanchored_long_stretches": [],
+        "number_density_spikes": [],
+        "tag_burst_sentences": [],
     }
     for p in files:
         if p.suffix.lower() not in TEX_EXTS:
@@ -652,12 +723,13 @@ def lint_storyflow_load(files, base_dir=None):
         para_start = None
         para_inline_tokens = []
         para_nested_scripts = 0
+        para_raw_lines = []
 
         stretch_start = None
         stretch_words = 0
 
         def _flush_para():
-            nonlocal para_start, para_inline_tokens, para_nested_scripts
+            nonlocal para_start, para_inline_tokens, para_nested_scripts, para_raw_lines
             if para_start is not None:
                 n_spans = len(para_inline_tokens)
                 n_distinct = len(set(para_inline_tokens))
@@ -667,9 +739,24 @@ def lint_storyflow_load(files, base_dir=None):
                         f"{rel}:L{para_start}: {n_spans} inline math spans ({n_distinct} distinct), "
                         f"{para_nested_scripts} compound sub/superscript token(s) in one paragraph",
                     )
+                para_text = " ".join(para_raw_lines)
+                n_nums = _count_paragraph_numbers(para_text)
+                if n_nums >= 12:
+                    _add_hit(
+                        out["number_density_spikes"],
+                        f"{rel}:L{para_start}: {n_nums} numeric quantities/ratios packed into one prose paragraph "
+                        f"(check headline-vs.-table offload)",
+                    )
+                for n_tags, sample_tags in _find_tag_burst_sentences(para_text):
+                    _add_hit(
+                        out["tag_burst_sentences"],
+                        f"{rel}:L{para_start}: {n_tags} distinct method/acronym tags in one sentence "
+                        f"({', '.join(sample_tags)}; consider a compact reference table)",
+                    )
             para_start = None
             para_inline_tokens = []
             para_nested_scripts = 0
+            para_raw_lines = []
 
         def _flush_cluster():
             nonlocal cluster_count, cluster_start, cluster_last_end
@@ -802,9 +889,10 @@ def lint_storyflow_load(files, base_dir=None):
                     words_since_math = 9999
                     continue
 
-            # Collect inline math metrics before stripping LaTeX commands
+            # Collect inline math and paragraph text before stripping LaTeX commands
             if para_start is None:
                 para_start = idx
+            para_raw_lines.append(s)
             for m_im in RE_INLINE_MATH.finditer(s):
                 expr = (m_im.group(1) or m_im.group(2) or "").strip()
                 if expr:
@@ -871,6 +959,8 @@ def format_lint_for_reviewer(lint_report, reviewer_id):
         _add("Math-wall bursts (>=6-line display block or >=3 clustered blocks)", story.get("math_walls"))
         _add("Symbol-density / working-memory spikes (inline math/index burst in one paragraph)", story.get("symbol_density_spikes"))
         _add("Long unanchored prose stretches (>=450 words without heading or figure/table anchor)", story.get("unanchored_long_stretches"))
+        _add("Numeric-ratio density spikes (>=12 numeric values in one prose paragraph; check prose-vs.-table offload)", story.get("number_density_spikes"))
+        _add("Method/acronym tag-burst sentences (>=5 distinct tags in one sentence; consider a compact tag table)", story.get("tag_burst_sentences"))
     elif reviewer_id == "reproducibility_code":
         _add("Existing LaTeX/BibTeX .log/.blg warnings", tex.get("latex_build_log_warnings"))
         _add("Incomplete .bib entries", bib.get("bib_incomplete_entries"))
@@ -890,6 +980,7 @@ def format_lint_for_reviewer(lint_report, reviewer_id):
     elif reviewer_id == "conciseness_editor":
         _add("Prose density summary", comp.get("prose_density"))
         _add("Wall-of-text paragraphs (>= 150 words)", comp.get("long_paragraphs_ge150w"))
+        _add("Numeric-ratio density spikes (>=12 numeric values in one prose paragraph)", story.get("number_density_spikes"))
         _add("Large, sparse, or near-constant tables", comp.get("table_bloat_and_sparsity"))
         _add("Repeated caption boilerplate phrases", comp.get("repeated_caption_phrases"))
         _add("Unreferenced orphan .tex files in generated/", comp.get("orphan_generated_tex"))

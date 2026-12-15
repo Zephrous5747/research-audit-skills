@@ -65,6 +65,7 @@ Expected `Args` (dict passed via run_workflow):
     student_model (str): Model tier for `student_reviewer` (opt-in Stage 2A; defaults to `model` / `"inherit"`, not `"flash"`).
     student_background (str): Allowed math/physics background preset for `student_reviewer` (`"stem_sophomore"` default, or `"stem_plus_intro_qm"` adding elementary 1st-course QM postulates only; optional `default_student_background` in gitignored `local_config.yaml`, auto-suppressed on cross-domain runs).
     student_sequential (bool | str): Optional; `"auto"` (default: physically feeds `student_reviewer` the Main manuscript one section/chunk at a time in strict linear order with later sections & SI withheld to enforce zero-lookahead forward-reference auditing whenever >=2 sequential chunks/stages exist in `review` mode), True, or False (force single-pass).
+    clarity_model (str): Model tier for opt-in Stage 2 supervisor clarity auditors (`clarity_main_auditor`, `clarity_si_auditor`; defaults to `model` / `"inherit"`).
 """
 
 import datetime
@@ -234,6 +235,23 @@ def _load_savings_origin_skill() -> str:
     )
 
 
+def _load_manuscript_clarity_skill() -> str:
+    """Load the companion manuscript-clarity-audit SKILL.md directly."""
+    return _load_sibling_skill(
+        "manuscript-clarity-audit",
+        (
+            "Run the Supervisor-Grade Dual-Pass Manuscript & SI Clarity Audit: apply the Mandatory Negative Scope Fence "
+            "(ignore typos, grammar, bibliography/DOI formatting, minor LaTeX quirks, and cosmetic rewrites — WITHOUT "
+            "excluding factual verification of prose claims about what a cited method assumes, conserves, or establishes); "
+            "audit Main Text (`clarity_main_auditor`: Epistemic & Role Clarity, Claim Scope & Adverse-Case Symmetry, "
+            "Preconditions & Formula Fidelity, Figures & Reading Economy, using targeted claim-anchored SI lookups) and SI "
+            "(`clarity_si_auditor`: same 4 lenses + Main<->SI & Internal-SI Cross-Consistency + Layout/Readability with "
+            ".tex vs. .pdf modality separation); tag every finding as `Fix`, `Clarity`, or `Author check` (never invent "
+            "unstated facts — use `[AUTHOR: ...]`)."
+        ),
+    )
+
+
 def _load_preflight_linter():
     """Dynamically load sibling scripts/preflight_lint.py without relying on sys.path."""
     candidates = []
@@ -379,6 +397,7 @@ ARXIV_HINT = f"arXiv ({', '.join(ARXIV_CATS)})" if ARXIV_CATS else "arXiv and do
 CODE_MATH_SKILL_TEXT = _load_code_math_skill()
 BASELINE_KILLER_SKILL_TEXT = _load_baseline_killer_skill()
 SAVINGS_ORIGIN_SKILL_TEXT = _load_savings_origin_skill()
+MANUSCRIPT_CLARITY_SKILL_TEXT = _load_manuscript_clarity_skill()
 LINTER_MOD = _load_preflight_linter()
 
 # --- Parse Args ---
@@ -447,6 +466,7 @@ model = str(args.get("model") or DEFAULT_MODEL).strip()
 reader_model = str(args.get("reader_model") or "flash").strip()
 reader_two_pass_arg = args.get("reader_two_pass", "auto")
 student_model = str(args.get("student_model") or model).strip()
+clarity_model = str(args.get("clarity_model") or model).strip()
 student_sequential_arg = args.get("student_sequential", "auto")
 student_background = str(args.get("student_background") or DEFAULT_STUDENT_BACKGROUND).strip().lower()
 if student_background not in ("stem_sophomore", "stem_plus_intro_qm"):
@@ -556,6 +576,8 @@ def resolve_model(reviewer_id: str) -> str:
         return reader_model
     if reviewer_id == "student_reviewer":
         return student_model
+    if reviewer_id in ("clarity_main_auditor", "clarity_si_auditor"):
+        return clarity_model
     return model
 
 
@@ -655,9 +677,10 @@ REVIEWERS = [
    - Plain English before nicknames: Flag opaque internal nicknames used before explaining the simple underlying mathematical/physical idea in plain language.
    - STRICT LINEAR READING ORDER & ZERO-TOLERANCE FORWARD REFERENCES: Every concept, method name, and key quantity must be introduced and motivated BEFORE it is used. Reject lazy forward pointers ("defined below", "see Section X", "detailed in SI Section S...") whenever they ask the reader to understand or evaluate a claim, mechanism, or equation using material not yet introduced. Forward pointers are acceptable ONLY for deferring long proofs, full data tables, or secondary implementation minutiae—never definitions or prerequisites.
    - Build on known blocks (repeat prior work ONLY if heavily relied upon for unified notation AND non-textbook/new or cross-field); no premature applications.
-   - 0-token cognitive-load pre-linter check: inspect every flagged `math_walls`, `symbol_density_spikes`, or `unanchored_long_stretches` hit and judge whether the math wall/detour lacks plain-English signposting, breaks narrative momentum, or belongs in SI/Appendix.
+   - 0-token cognitive-load pre-linter check: inspect every flagged `math_walls`, `symbol_density_spikes`, `unanchored_long_stretches`, `number_density_spikes`, or `tag_burst_sentences` hit and judge whether the math wall/detour lacks plain-English signposting, breaks narrative momentum, belongs in SI/Appendix, or should be converted from dense tag/ratio prose into a compact reference table.
 4. RESULTS / BENCHMARKS:
-   - Model rationale, rationale BEFORE each plot/table, explain WHY trends occur (expected from theory vs. surprising; checked surprising findings are legitimate results, not flaws) instead of narrating numbers, and tie back to Abstract/Intro.
+   - Precondition before comparison: verify that validity/reliability controls (e.g., correctness, convergence, zero-miss checks) appear BEFORE comparing efficiency/speedup ratios.
+   - Model rationale, rationale BEFORE each plot/table (linking each system-property column to the mechanism it governs), explain WHY trends occur (expected from theory vs. surprising; avoiding endpoint-only table summaries that mask non-monotonic or plateaued middle rows) instead of narrating numbers, confirm every named ablation/comparison series plotted in a main figure is interpreted in body prose, and tie back to Abstract/Intro.
 5. CONCLUSIONS, MOTIVATION & DESCRIPTIVE DISCOURSE:
    - Restate core solution + performance with restraint on future work/wishful thinking; flag every major choice where a reader asks "Why was this done?" and descriptive passages lacking a clear point ("What should the reader do with this information?").
 6. STRUCTURAL BLUEPRINT (populate `structural_blueprint`, STRICTLY zero invented numbers/claims):
@@ -952,7 +975,9 @@ TRIAGE (`compression_ledger`):
             "STRICT ORDER-OF-INTRODUCTION & ZERO-TOLERANCE FORWARD-REFERENCE RULE:\n"
             "- Read STRICTLY linearly from start to finish (never jump ahead to excuse an early gap).\n"
             "- Every symbol, acronym, method nickname, mathematical object, and prerequisite concept MUST be defined at "
-            "or before its first use.\n"
+            "or before its first use (including illustrative figures/diagrams depicting symbols or weights before their defining equation, "
+            "and brief 5-10 word causal rationales for guards, regularizers, doubling/schedule rules, or benchmark-selection filters, "
+            "distinct from routine notation).\n"
             "- Phrases such as 'defined below', 'introduced in Section X', 'detailed in Eq. (Y)', or 'see SI Section S...' "
             "NEVER excuse omitting a definition or prerequisite needed to understand the current sentence or equation.\n"
             "- Forward pointers are acceptable ONLY when deferring a proof/derivation, full numerical table, or secondary "
@@ -1006,6 +1031,71 @@ TRIAGE (`compression_ledger`):
             "and uncited domain leap is now explicitly resolved at or before first use in the text; re-populate `self_containment_summary`, "
             "`forward_reference_violations`, `undefined_or_ambiguous_symbols`, and `derivation_breaks`, and flag any NEW forward references, "
             "undefined symbols, or derivation breaks introduced in the revised/diffed lines."
+        ),
+    },
+    {
+        "id": "clarity_main_auditor",
+        "role": "Stage 2 (Opt-In): Supervisor Clarity Auditor — Main Text",
+        "review_focus": (
+            "You are Pass A (`clarity_main_auditor`) of the Supervisor-Grade Dual-Pass Manuscript & SI Clarity Audit. "
+            "Audit the MAIN TEXT deeply through all 4 Main lenses (`epistemic_and_role_clarity`, "
+            "`claim_scope_and_adverse_symmetry`, `preconditions_and_formula_fidelity`, `figures_and_reading_economy`).\n"
+            "- SCOPE BOUNDARY: Your primary target is the Main Text. Consult SI files ONLY via targeted, claim-anchored "
+            "lookups (reading the specific SI sections, equations, or tables cited or summarized by Main claims) rather than "
+            "reading an entire long SI linearly; leave deep SI-internal auditing to Pass B (`clarity_si_auditor`).\n"
+            "- NEGATIVE SCOPE FENCE: Ignore typos, grammar, bibliography/DOI formatting, minor LaTeX quirks, and cosmetic "
+            "synonym rewrites — EXCEPT do NOT exclude checking the factual accuracy of prose claims about what a cited method "
+            "assumes, conserves, or establishes (you may consult `.bib` titles/metadata strictly for that factual check).\n"
+            "- THREE-WAY ACTION TAXONOMY & NO-INVENTION CONTRACT: Tag every finding `Fix` (clear factual/logical/mathematical/scope "
+            "error), `Clarity` (substantive comprehension/role/reading-economy improvement), or `Author check` (depends on unstated "
+            "script/code logic, omitted-comparator rationale, censored denominators, or illustrative inputs — NEVER invent; use "
+            "`[AUTHOR: ...]`).\n"
+            "- Cite exact section/line/equation/table/figure locations and verbatim quotes.\n\n"
+            + MANUSCRIPT_CLARITY_SKILL_TEXT
+        ),
+        "recheck_focus": (
+            "Diff-scoped recheck for Pass A (`clarity_main_auditor` — MAIN TEXT ONLY; targeted claim-anchored SI lookups only). "
+            "1. Re-evaluate every prior Main-Text clarity finding in `prior_issue_assessments` (`addressed`, `partially_addressed`, "
+            "`not_addressed`, `unclear`) with verbatim evidence from the revised text. "
+            "2. Scan ONLY the revised/diffed Main lines for `new_regressions` across all 4 Pass A lenses "
+            "(`epistemic_and_role_clarity`, `claim_scope_and_adverse_symmetry`, `preconditions_and_formula_fidelity`, "
+            "`figures_and_reading_economy`), obeying the Negative Scope Fence (with the factual-accuracy carve-out for cited methods) "
+            "and the `Fix` / `Clarity` / `Author check` No-Invention contract.\n\n"
+            + MANUSCRIPT_CLARITY_SKILL_TEXT
+        ),
+    },
+    {
+        "id": "clarity_si_auditor",
+        "role": "Stage 2 (Opt-In): Supervisor Clarity Auditor — SI & Layout",
+        "review_focus": (
+            "You are Pass B (`clarity_si_auditor`) of the Supervisor-Grade Dual-Pass Manuscript & SI Clarity Audit. "
+            "Treat the SUPPLEMENTARY INFORMATION (SI) as a FIRST-CLASS, SELF-CONTAINED SCIENTIFIC PAPER. Audit the SI deeply "
+            "through all 6 SI lenses (`epistemic_and_role_clarity`, `claim_scope_and_adverse_symmetry`, "
+            "`preconditions_and_formula_fidelity`, `figures_and_reading_economy`, `main_si_cross_consistency`, "
+            "`layout_and_table_readability`).\n"
+            "- SCOPE BOUNDARY: Your primary target is the SI and its cross-consistency with Main Text (never repeat Main-only "
+            "issues unless they directly contradict SI).\n"
+            "- MODALITY SEPARATION & LONG-SI DISCIPLINE: Use `.tex`/source files for exact wording, notation, equations, and "
+            "verbatim quotes; use compiled `.pdf` and figure files specifically for page/float splits, dense table readability, "
+            "and diagram/flowchart inspection. For long SIs (>20 pages), scan systematically section-by-section (theory/protocol "
+            "sections first, then results/tables/figures) so middle sections are never skipped.\n"
+            "- NEGATIVE SCOPE FENCE: Ignore typos, grammar, bibliography/DOI formatting, minor LaTeX quirks, and cosmetic "
+            "rewrites — EXCEPT do NOT exclude checking the factual accuracy of prose claims about what a cited method assumes, "
+            "conserves, or establishes.\n"
+            "- THREE-WAY ACTION TAXONOMY & NO-INVENTION CONTRACT: Tag every finding `Fix`, `Clarity`, or `Author check` "
+            "(never invent unstated facts — use `[AUTHOR: ...]`). Cite exact SI section/line/equation/table/page locations and "
+            "verbatim quotes.\n\n"
+            + MANUSCRIPT_CLARITY_SKILL_TEXT
+        ),
+        "recheck_focus": (
+            "Diff-scoped recheck for Pass B (`clarity_si_auditor` — SI & MAIN<->SI CONSISTENCY / LAYOUT). "
+            "1. Re-evaluate every prior SI clarity/consistency/layout finding in `prior_issue_assessments` (`addressed`, "
+            "`partially_addressed`, `not_addressed`, `unclear`) with verbatim evidence from the revised SI/PDF. "
+            "2. Scan ONLY the revised/diffed SI lines and updated PDF layout for `new_regressions` across all 6 Pass B lenses "
+            "(`epistemic_and_role_clarity`, `claim_scope_and_adverse_symmetry`, `preconditions_and_formula_fidelity`, "
+            "`figures_and_reading_economy`, `main_si_cross_consistency`, `layout_and_table_readability`), obeying the Negative "
+            "Scope Fence and `Fix` / `Clarity` / `Author check` No-Invention contract.\n\n"
+            + MANUSCRIPT_CLARITY_SKILL_TEXT
         ),
     },
 ]
@@ -1660,6 +1750,110 @@ def build_schema(reviewer_id: str, run_mode: str, reader_two_pass: bool = False)
         ):
             if k not in req:
                 req.append(k)
+    elif reviewer_id in ("clarity_main_auditor", "clarity_si_auditor"):
+        clarity_finding_schema = {
+            "type": "object",
+            "properties": {
+                "priority": {"type": "string", "enum": ["highest_priority", "standard"]},
+                "action_tag": {"type": "string", "enum": ["Fix", "Clarity", "Author check"]},
+                "lens": {
+                    "type": "string",
+                    "enum": [
+                        "epistemic_and_role_clarity",
+                        "claim_scope_and_adverse_symmetry",
+                        "preconditions_and_formula_fidelity",
+                        "figures_and_reading_economy",
+                        "main_si_cross_consistency",
+                        "layout_and_table_readability",
+                    ],
+                },
+                "section_group": {
+                    "type": "string",
+                    "enum": [
+                        "abstract_and_introduction",
+                        "methods_and_formulation",
+                        "assumptions_and_criteria",
+                        "results_and_claims",
+                        "si_specific_consistency",
+                        "figures_and_reading_economy",
+                    ],
+                },
+                "location": {"type": "string"},
+                "verbatim_quote": {"type": "string"},
+                "diagnosis": {"type": "string"},
+                "concrete_edit_or_author_check": {"type": "string"},
+            },
+            "required": [
+                "priority",
+                "action_tag",
+                "lens",
+                "section_group",
+                "location",
+                "verbatim_quote",
+                "diagnosis",
+                "concrete_edit_or_author_check",
+            ],
+        }
+        if run_mode == "review":
+            return {
+                "type": "object",
+                "properties": {
+                    "reviewer_id": {"type": "string"},
+                    "reviewer_role": {"type": "string"},
+                    "summary": {"type": "string"},
+                    "clarity_verdict": {
+                        "type": "string",
+                        "enum": ["PASS_CLEAN", "MINOR_CLARITY_POLISH", "REVISION_REQUIRED"],
+                    },
+                    "highest_priority_count": {"type": "integer", "minimum": 0},
+                    "findings": {"type": "array", "items": clarity_finding_schema},
+                },
+                "required": [
+                    "reviewer_id",
+                    "reviewer_role",
+                    "summary",
+                    "clarity_verdict",
+                    "highest_priority_count",
+                    "findings",
+                ],
+            }
+        clarity_prior_schema = {
+            "type": "object",
+            "properties": {
+                "prior_item": {"type": "string"},
+                "status": {
+                    "type": "string",
+                    "enum": ["addressed", "partially_addressed", "not_addressed", "unclear"],
+                },
+                "evidence_from_revision": {"type": "string"},
+                "remaining_action": {"type": "string"},
+            },
+            "required": ["prior_item", "status", "evidence_from_revision", "remaining_action"],
+        }
+        return {
+            "type": "object",
+            "properties": {
+                "reviewer_id": {"type": "string"},
+                "reviewer_role": {"type": "string"},
+                "summary": {"type": "string"},
+                "clarity_verdict": {
+                    "type": "string",
+                    "enum": ["PASS_CLEAN", "MINOR_CLARITY_POLISH", "REVISION_REQUIRED"],
+                },
+                "remaining_highest_priority_count": {"type": "integer", "minimum": 0},
+                "prior_issue_assessments": {"type": "array", "items": clarity_prior_schema},
+                "new_regressions": {"type": "array", "items": clarity_finding_schema},
+            },
+            "required": [
+                "reviewer_id",
+                "reviewer_role",
+                "summary",
+                "clarity_verdict",
+                "remaining_highest_priority_count",
+                "prior_issue_assessments",
+                "new_regressions",
+            ],
+        }
 
     return {"type": "object", "properties": props, "required": req}
 
@@ -1732,7 +1926,7 @@ for w in diff_warnings:
 
 
 RE_SI_FILENAME = re.compile(
-    r"(?:^|[\W_])(si|supp|supplement|supplementary|appendix|appendices|sm)(?:[\W_]|$)",
+    r"(?:^|[\W_])(?:si\d*|supp(?:lement(?:ary|s)?)?\d*|appendi(?:x|ces)\d*|sm\d*)(?:[\W_]|$)",
     re.IGNORECASE,
 )
 
@@ -2049,6 +2243,62 @@ def build_inputs_block(reviewer_id: str, report_paths_override=None, stage1a_led
     ):
         lines.append("Optional local lab/domain overlay priors:\n---\n" + ACTIVE_OVERLAY_MD + "\n---")
 
+    if reviewer_id in ("clarity_main_auditor", "clarity_si_auditor"):
+        src_main, src_si = _split_main_and_si(report_paths) if report_paths else ([], [])
+        pdf_main, pdf_si = _split_main_and_si(reader_report_paths) if reader_report_paths else ([], [])
+        if mode == "recheck":
+            if previous_review:
+                lines.append(
+                    "Previous review for this stage (if file path, read it; otherwise treat as full text):\n"
+                    + previous_review
+                )
+            if diff_text:
+                lines.append(
+                    "DIFF-SCOPED RECHECK — Unified diff of changes since prior pass "
+                    "(verify prior open items + these changed lines; read full revised file ONLY as needed for context):\n"
+                    "```diff\n" + diff_text + "\n```"
+                )
+            elif original_paths:
+                lines.append("Original report file(s):")
+                for p in original_paths:
+                    lines.append(f"  - {p}")
+        main_label = (
+            "PRIMARY AUDIT TARGET — Main manuscript source file(s):"
+            if reviewer_id == "clarity_main_auditor"
+            else "Cross-reference context — Main manuscript source file(s) (check Main<->SI parity only):"
+        )
+        si_label = (
+            "Cross-reference context — Supplementary Information source file(s) (targeted claim-anchored lookups only):"
+            if reviewer_id == "clarity_main_auditor"
+            else "PRIMARY AUDIT TARGET — Supplementary Information source file(s) (audit as a first-class paper):"
+        )
+        if src_main:
+            lines.append(main_label)
+            for p in src_main:
+                lines.append(f"  - {p}")
+        if src_si:
+            lines.append(si_label)
+            for p in src_si:
+                lines.append(f"  - {p}")
+        if pdf_main:
+            lines.append("Compiled Main PDF file(s) (inspect for layout, figures, and table formatting):")
+            for p in pdf_main:
+                lines.append(f"  - {p}")
+        if pdf_si:
+            lines.append("Compiled SI PDF file(s) (inspect for page/float splits, dense tables, and visual layout):")
+            for p in pdf_si:
+                lines.append(f"  - {p}")
+        if report_text:
+            lines.append("Inline manuscript text:\n---\n" + report_text + "\n---")
+        if extra_files:
+            lines.append(
+                "Auxiliary files (figures, tables, and `.bib` files — use `.bib` STRICTLY to verify factual claims "
+                "about cited methods/baselines; NEVER audit bibliography formatting, DOIs, or citation style):"
+            )
+            for p in extra_files:
+                lines.append(f"  - {p}")
+        return "\n".join(lines)
+
     if report_paths_override is not None:
         active_report_paths = list(report_paths_override)
     else:
@@ -2095,7 +2345,12 @@ def build_inputs_block(reviewer_id: str, report_paths_override=None, stage1a_led
         for p in extra_files:
             lines.append(f"  - {p}")
 
-    if lint_report is not None and LINTER_MOD is not None and reviewer_id not in ("average_reader", "student_reviewer"):
+    if lint_report is not None and LINTER_MOD is not None and reviewer_id not in (
+        "average_reader",
+        "student_reviewer",
+        "clarity_main_auditor",
+        "clarity_si_auditor",
+    ):
         scoped_lint = LINTER_MOD.format_lint_for_reviewer(lint_report, reviewer_id)
         if scoped_lint:
             lines.append("\n" + scoped_lint)
@@ -2116,6 +2371,10 @@ def build_prompt(reviewer, stage1a_ledger_override: str = ""):
     elif rid == "student_reviewer":
         read_hint = (
             "- Read ONLY the manuscript / SI source file(s) provided above line by line with pencil-and-paper rigor (zero code files, zero internet/web search, zero external lookups).\n"
+        )
+    elif rid in ("clarity_main_auditor", "clarity_si_auditor"):
+        read_hint = (
+            "- Use `.tex`/source files for exact wording, equations, and verbatim quotes; use compiled `.pdf`/figure files for layout, float/table splits, and visual readability.\n"
         )
     else:
         read_hint = (
@@ -2787,16 +3046,54 @@ if any(x is not None for x in (baseline_rev, theory_rev, ledger_rev)):
     )
 
 # Universal P0/P1 + verdict summary across all stages (advisory reviewers never auto-block)
+CLARITY_REVIEWERS = {"clarity_main_auditor", "clarity_si_auditor"}
 total_p0_p1 = 0
-for rev in reviews:
-    if rev.get("reviewer_id") in ADVISORY_REVIEWERS:
+blocking_reasons = []
+for active_r, rev in zip(active_reviewers, reviews):
+    rid = active_r["id"]
+    if not isinstance(rev, dict):
+        if rid not in ADVISORY_REVIEWERS:
+            blocking_reasons.append(f"{rid}:AUDIT_INCOMPLETE")
+        continue
+    rid = rev.get("reviewer_id") or rid
+    if rid in ADVISORY_REVIEWERS:
+        continue
+    if rid in CLARITY_REVIEWERS:
+        if mode == "review":
+            c_findings = [f for f in (rev.get("findings") or []) if isinstance(f, dict)]
+            c_hp = sum(1 for f in c_findings if f.get("priority") == "highest_priority")
+            c_blocking = sum(
+                1
+                for f in c_findings
+                if f.get("priority") == "highest_priority" or f.get("action_tag") in ("Fix", "Author check")
+            )
+            c_count = max(int(rev.get("highest_priority_count") or 0), c_hp, c_blocking)
+        else:
+            c_priors = [p for p in (rev.get("prior_issue_assessments") or []) if isinstance(p, dict)]
+            c_open_priors = sum(
+                1 for p in c_priors if p.get("status") in ("not_addressed", "partially_addressed", "unclear")
+            )
+            c_regs = [f for f in (rev.get("new_regressions") or []) if isinstance(f, dict)]
+            c_reg_blocking = sum(
+                1
+                for f in c_regs
+                if f.get("priority") == "highest_priority" or f.get("action_tag") in ("Fix", "Author check")
+            )
+            c_count = max(int(rev.get("remaining_highest_priority_count") or 0), c_reg_blocking + c_open_priors)
+            if c_open_priors > 0:
+                blocking_reasons.append(f"{rid}:unresolved_prior={c_open_priors}")
+        total_p0_p1 += c_count
+        if rev.get("clarity_verdict") == "REVISION_REQUIRED":
+            blocking_reasons.append(f"{rid}:REVISION_REQUIRED")
         continue
     if isinstance(rev.get("p0_p1_count"), int):
         total_p0_p1 += rev["p0_p1_count"]
     else:
         total_p0_p1 += sum(1 for item in rev.get(items_key, []) if item.get("priority") == "essential")
 
-blocking_reasons = []
+if len(reviews) != len(active_reviewers):
+    blocking_reasons.append(f"missing_reviews ({len(reviews)}/{len(active_reviewers)})")
+
 if total_p0_p1 > 0:
     blocking_reasons.append(f"total_p0_p1_count={total_p0_p1}")
 if stage0_gate and not stage0_gate["stage0_closed"]:

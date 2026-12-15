@@ -15,7 +15,7 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 - **One-way return only** — each reviewer inspects the artifacts independently, emits a single structured JSON report, and terminates; the main agent verifies and synthesizes once.
 - **Recommendation when customizing or running on Claude Code / Codex:** keep this boundary intact — dispatch every exported reviewer prompt as a single-turn, report-once subagent rather than a conversational loop.
 
-## The 6 Skills
+## The 7 Skills
 
 ### Core Pre-Compute & Validity Gates *(Primary Focus)*
 | Skill | When to use it | What it catches |
@@ -29,7 +29,8 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 ### Full Panel & Optional Manuscript Companion
 | Skill | When to use it | What it covers |
 | :--- | :--- | :--- |
-| **`scientific-report-review`** | Full code + draft audit | Orchestrates **Stage 0** + **Stage 1A/1B** (with Pivot Red-Team), plus an **optional slim Stage 2 manuscript audit** across 3 high-signal checks: **(1) Skimmability** (`structure_narrative` + 2-pass Main-blind-to-SI `average_reader` skimmer + 0-token math-wall linter), **(2) Provenance, Main↔SI Spec Sync & Citations** (`reproducibility_code` + `claims_definitions` + arXiv/Crossref verifier), and **(3) Compression & Triage** (`conciseness_editor`). Micro-style/prose polish (`prose_style`, `figures_refs_format`, `grammar_humanizer`) is decoupled as opt-in Stage 3. |
+| **`scientific-report-review`** | Full code + draft audit | Orchestrates **Stage 0** + **Stage 1A/1B** (with Pivot Red-Team), plus an **optional slim Stage 2 manuscript audit** across 3 high-signal checks: **(1) Skimmability** (`structure_narrative` + 2-pass Main-blind-to-SI `average_reader` skimmer + 0-token math-wall linter), **(2) Provenance, Main↔SI Spec Sync & Citations** (`reproducibility_code` + `claims_definitions` + opt-in `student_reviewer` + opt-in `clarity_main_auditor`/`clarity_si_auditor` + arXiv/Crossref verifier), and **(3) Compression & Triage** (`conciseness_editor`). Micro-style/prose polish (`prose_style`, `figures_refs_format`, `grammar_humanizer`) is decoupled as opt-in Stage 3. |
+| **`manuscript-clarity-audit`** *(Standalone / Stage 2 Opt-In)* | Pre-submission Main + SI clarity audit | Dual-pass supervisor-grade clarity audit (`clarity_main_auditor` + `clarity_si_auditor`) with a Negative Scope Fence (ignores typos/grammar/formatting while preserving factual checks of cited methods), Main+SI split with `.tex`/`.pdf` modality separation, `Fix`/`Clarity`/`Author check` no-invention taxonomy, and fail-closed Blocking vs. Advisory gate. |
 
 **See real output structure:** [examples/01_idea_screen_kill_card.md](examples/01_idea_screen_kill_card.md) · [examples/02_precompute_stage0_stage1_audit.md](examples/02_precompute_stage0_stage1_audit.md)
 
@@ -37,9 +38,9 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 
 | Component | Antigravity | Claude Code / OpenAI Codex |
 | :--- | :--- | :--- |
-| **`code-math-alignment`, `baseline-killer-audit` & `savings-origin-audit` (`SKILL.md`)** | Native | Native |
+| **`code-math-alignment`, `baseline-killer-audit`, `savings-origin-audit` & `manuscript-clarity-audit` (`SKILL.md`)** | Native | Native |
 | **CLI tools (`preflight_lint.py`, `verify_citations.py`)** | Native (Python stdlib) | Native (Python stdlib) |
-| **Parallel multi-agent workflows (`screen_idea.py`, `review_panel.py`, `run_idea_loop.py`)** | Native via `run_workflow` | Export exact prompts/schemas & run fail-closed gates via `scripts/export_panel.py`, then dispatch with your host's subagent tool |
+| **Parallel multi-agent workflows (`screen_idea.py`, `review_panel.py`, `run_idea_loop.py`, `clarity_audit.py`)** | Native via `run_workflow` | Export exact prompts/schemas & run fail-closed gates via `scripts/export_panel.py`, then dispatch with your host's subagent tool |
 
 ## Quick Install
 
@@ -63,6 +64,7 @@ Update anytime with `git pull` + re-running `install` (existing `local_config.ya
 - *"Try to kill our benchmark speedup with a simple baseline."* (`baseline-killer-audit`)
 - *"Audit where our claimed 10× speedup actually comes from—structure, compromise, or hidden costs."* (`savings-origin-audit`)
 - *"Run Stage 1B + Stage 2 on `manuscript.tex` and `supplement.tex`."* (`scientific-report-review`)
+- *"Run a dual-pass Main + SI clarity audit on `manuscript.tex` and `supplement.tex` (with compiled PDFs) before submission."* (`manuscript-clarity-audit`)
 
 **Standalone zero-dependency CLI tools (any host or CI):**
 ```bash

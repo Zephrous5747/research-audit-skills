@@ -31,6 +31,7 @@ PUBLIC_SKILL_DIRS = [
     "code-math-alignment",
     "idea-falsification-loop",
     "idea-novelty-screen",
+    "manuscript-clarity-audit",
     "savings-origin-audit",
     "scientific-report-review",
 ]

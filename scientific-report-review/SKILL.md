@@ -49,6 +49,7 @@ STAGE 2 (Optional Manuscript Side-Product — Lean 3-Pillar Computational-Paper 
     │      `reproducibility_code` (+ `.bib`/`.log` lint + `verify_citations.py` arXiv/Crossref check)
     │      `claims_definitions` (3-way epistemic separation & Main<->SI spec sync)
     │      `student_reviewer` (opt-in Stage 2A via `reviewers`, strict offline sequential zero-lookahead sophomore derivation/definition & forward-reference audit, advisory)
+    │      `clarity_main_auditor` + `clarity_si_auditor` (opt-in Stage 2 via `reviewers`, loads `manuscript-clarity-audit` — dual-pass Main + SI supervisor clarity & compiled-PDF layout audit, blocking on `Fix`/`Author check`/`highest_priority`)
     └──► [Pillar 3 — Compression & Triage]
            `conciseness_editor` (Main+SI cut/merge/demote/archive, anti-ping-pong safe)
         │
@@ -66,6 +67,7 @@ STAGE 3 (Optional Decoupled Polish — opt-in only):
 - **Stage 1A savings-origin & budget gate:** [savings-origin-audit](../savings-origin-audit/SKILL.md)
 - **Stage 1A/1B domain supervision & novelty rubric:** [stage1-domain-supervision-guide.md](./references/stage1-domain-supervision-guide.md)
 - **Stage 2 scientific writing guide:** [supervisor-writing-guide.md](./references/supervisor-writing-guide.md)
+- **Stage 2 opt-in supervisor clarity & SI layout audit:** [manuscript-clarity-audit](../manuscript-clarity-audit/SKILL.md)
 - **Stage 3 grammar & AI-tell guide (`academic-humanizer`, MIT):** [academic-humanizer-guide.md](./references/academic-humanizer-guide.md)
 
 ---

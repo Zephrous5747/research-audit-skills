@@ -129,6 +129,14 @@ def export_prompts(workflow: str, args_dict: dict, out_dir: Path, cwd: Path | No
                     stub.update({"live_search_status": "searched_live", "novelty_assessment": {"novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR"}, "candidate_pivots": []})
                 elif aid == "reproducibility_code":
                     stub.update({"reproducibility_rating": "sufficient"})
+                elif aid in ("clarity_main_auditor", "clarity_si_auditor"):
+                    stub.update({
+                        "clarity_verdict": "PASS_CLEAN",
+                        "highest_priority_count": 0,
+                        "remaining_highest_priority_count": 0,
+                        "prior_issue_assessments": [],
+                        "new_regressions": [],
+                    })
             return stub
 
         return _coro()
@@ -209,6 +217,34 @@ def evaluate_gate(stage: str, reviews: list[dict], mode: str = "review") -> dict
     for rev in reviews:
         rid = rev.get("reviewer_id", "")
         if rid in ADVISORY_REVIEWERS:
+            continue
+        if rid in ("clarity_main_auditor", "clarity_si_auditor"):
+            if mode == "review":
+                c_findings = [f for f in (rev.get("findings") or []) if isinstance(f, dict)]
+                c_hp = sum(1 for f in c_findings if f.get("priority") == "highest_priority")
+                c_blocking = sum(
+                    1
+                    for f in c_findings
+                    if f.get("priority") == "highest_priority" or f.get("action_tag") in ("Fix", "Author check")
+                )
+                c_count = max(int(rev.get("highest_priority_count") or 0), c_hp, c_blocking)
+            else:
+                c_priors = [p for p in (rev.get("prior_issue_assessments") or []) if isinstance(p, dict)]
+                c_open_priors = sum(
+                    1 for p in c_priors if p.get("status") in ("not_addressed", "partially_addressed", "unclear")
+                )
+                c_regs = [f for f in (rev.get("new_regressions") or []) if isinstance(f, dict)]
+                c_reg_blocking = sum(
+                    1
+                    for f in c_regs
+                    if f.get("priority") == "highest_priority" or f.get("action_tag") in ("Fix", "Author check")
+                )
+                c_count = max(int(rev.get("remaining_highest_priority_count") or 0), c_reg_blocking + c_open_priors)
+                if c_open_priors > 0:
+                    blocking.append(f"{rid}:unresolved_prior={c_open_priors}")
+            total_p0_p1 += c_count
+            if rev.get("clarity_verdict") == "REVISION_REQUIRED":
+                blocking.append(f"{rid}:REVISION_REQUIRED")
             continue
         p01 = (
             rev["p0_p1_count"]

@@ -11,7 +11,7 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
 | `stage1b` | `supervisor_strategist` + auto 1-round Pivot Red-Team | `self` (no edits/shell; 2–4 live `search_web` prior-art queries) | Live novelty/venue-bar & Referee #2 strategy anchored to `savings_origin_auditor` verified `residual_survival` (`stage1a_ledger`) |
 | `stage1` | Phase 1 blind trio (`baseline_killer`, `theory_mechanism_critic`, `savings_origin_auditor`) $\to$ Phase 2 anchored `supervisor_strategist` + Pivot Red-Team | Stage 1A trio: `research`; `supervisor_strategist`: `self` | Combined two-phase Stage 1 with automatic `savings_origin_auditor` $\to$ `supervisor_strategist` `residual_survival` ledger handoff |
 | `stage2` *(default Stage 2)* | Lean 3-pillar audit: `structure_narrative` + `average_reader` (2-pass `flash`) + `reproducibility_code` + `claims_definitions` + `conciseness_editor` | `research` | Optional computational-paper audit: skimmability, provenance/spec-sync & compression (`prose_style` / `figures_refs_format` decoupled as opt-in) |
-| `stage2a` | `structure_narrative`, `reproducibility_code`, `claims_definitions`, `average_reader` *(review only, `flash`)*; opt-in `student_reviewer` (strict offline sequential zero-lookahead sophomore derivation, definition & forward-reference audit) via `reviewers` | `research` | Skimmability, provenance, Main↔SI spec sync, blind average-reader & optional blind sequential student audit |
+| `stage2a` | `structure_narrative`, `reproducibility_code`, `claims_definitions`, `average_reader` *(review only, `flash`)*; opt-in `student_reviewer` (strict offline sequential zero-lookahead sophomore derivation, definition & forward-reference audit, advisory) and `clarity_main_auditor` + `clarity_si_auditor` (dual-pass supervisor clarity & compiled-PDF layout audit loading `manuscript-clarity-audit`, blocking on `Fix`/`Author check`/`highest_priority`) via `reviewers` | `research` | Skimmability, provenance, Main↔SI spec sync, blind average-reader & optional blind sequential student / supervisor clarity audits |
 | `stage2b` | `conciseness_editor` | `research` | Anti-ping-pong Main + SI squeeze alone (e.g., final squeeze right before Stage 3) |
 | `stage3` | `grammar_humanizer`; opt-in `prose_style` / `figures_refs_format` via `reviewers` | `research` | Optional decoupled prose/formatting polish (hard-gated after Stages 0, 1 & 2) |
 
@@ -31,7 +31,7 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
 - `length_budget`: Optional target page/figure/table budget for `stage2` / `stage2b` (`conciseness_editor`).
 - `protected_requirements`: Optional path/text of Stage 1/2A facts/provenance items `conciseness_editor` must preserve via compress/demote/archive and never cut.
 - `voice_sample`: Optional path(s) to author's prior paper(s) for Stage 3 voice matching (`grammar_humanizer`).
-- `reviewers`: Explicit subset override from `["code_math_auditor", "baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist", "structure_narrative", "reproducibility_code", "claims_definitions", "conciseness_editor", "average_reader", "student_reviewer", "prose_style", "figures_refs_format", "grammar_humanizer"]`.
+- `reviewers`: Explicit subset override from `["code_math_auditor", "baseline_killer", "theory_mechanism_critic", "savings_origin_auditor", "supervisor_strategist", "structure_narrative", "reproducibility_code", "claims_definitions", "conciseness_editor", "average_reader", "student_reviewer", "clarity_main_auditor", "clarity_si_auditor", "prose_style", "figures_refs_format", "grammar_humanizer"]`.
 - `agent_type`: `"auto"` (default per-reviewer routing above), or explicit `"research"` / `"self"` override *(note: `student_reviewer` is hard-pinned to offline `"research"` with zero internet/search even if `agent_type="self"`)*.
 - `candidate_pivots`: Optional list of candidate Pivots to audit via the bounded 1-round Stage 1/1B Pivot Red-Team mini-pass (if omitted, automatically audits `supervisor_strategist`'s `candidate_pivots`).
 - `skip_pivot_red_team`: Set `true` to skip the bounded 1-round Pivot Red-Team mini-pass in Stage 1/1B.
@@ -39,9 +39,10 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
 - `skip_local_overlay`: `"auto"` (default: auto-suppresses lab `local_overlay.md` and domain-specific venues/arXiv categories when an explicit `domain` has zero overlap with `local_config.yaml`'s `default_domain`), `true` (always skip), or `false` (force apply if present).
 - `model`: `"inherit"` (default), `"pro"`, `"flash"`, or `"flash_lite"`.
 - `reader_model`: Model tier for `average_reader` (default `"flash"` — fast impatient-skimmer reader reading compiled Main + SI PDFs only).
-- `reader_report`: Optional compiled PDF path(s) for `average_reader` (e.g., `["reports/manuscript.pdf", "reports/supplement.pdf"]`) so `average_reader` reads rendered figures/tables while other Stage 2 reviewers read `.tex`; falls back to `report`.
+- `reader_report`: Optional compiled PDF path(s) for `average_reader` and opt-in `clarity_main_auditor` / `clarity_si_auditor` (e.g., `["reports/manuscript.pdf", "reports/supplement.pdf"]`) so they inspect rendered figures/tables/page-breaks while `.tex` source files supply exact quotes; falls back to `report`.
 - `reader_two_pass`: `"auto"` (default: automatically runs Pass 1 Main-only with SI withheld $\to$ Pass 2 Main+SI follow-up whenever `average_reader` receives $\ge 2$ files in `review` mode), `true`, or `false` (force single-pass).
 - `student_model`: Model tier for opt-in Stage 2A `student_reviewer` (defaults to `model` / `"inherit"`, **not** `"flash"`, so algebraic derivation checking stays strong).
+- `clarity_model`: Model tier for opt-in Stage 2 supervisor clarity auditors (`clarity_main_auditor`, `clarity_si_auditor`; defaults to `model` / `"inherit"`). They receive Main/SI `.tex` + `reader_report` compiled PDFs + `.bib`/figures in `extra_files` while **withholding `preflight_lint`** (preserving the Negative Scope Fence).
 - `student_sequential`: `"auto"` (default: physically feeds `student_reviewer` the Main manuscript one section/chunk at a time in strict linear order with later sections and SI withheld until their turn, enforcing zero-lookahead order-of-introduction and `forward_reference_violations` auditing whenever $\ge 2$ sequential chunks/stages exist in `review` mode), `true`, or `false` (force single-pass).
 - `student_background`: Allowed math/physics background preset for `student_reviewer`: `"stem_sophomore"` *(Public Core default — first 2 years of undergrad math/stats/classical physics, zero QM)* or `"stem_plus_intro_qm"` *(adds elementary 1st-course QM postulates/bra-ket notation only; still bans second quantization, quantum circuits, many-body/quantum chemistry conventions, and unstated units/norms/subspaces)*. Optional `default_student_background` in gitignored `local_config.yaml` is auto-suppressed back to `"stem_sophomore"` on cross-domain runs.
 
@@ -127,6 +128,21 @@ Invoke `run_workflow` with `ScriptPath` resolved to `<skill_dir>/scripts/review_
   "student_background": "stem_plus_intro_qm",
   "report": ["reports/manuscript.tex", "reports/supplement.tex"],
   "reader_report": ["reports/manuscript.pdf", "reports/supplement.pdf"]
+}
+```
+
+### Stage 2 Opt-In Supervisor Clarity & SI Layout Audit (`clarity_main_auditor` + `clarity_si_auditor`, Side-by-Side with `student_reviewer`)
+```json
+{
+  "stage": "stage2a",
+  "reviewers": [
+    "clarity_main_auditor",
+    "clarity_si_auditor",
+    "student_reviewer"
+  ],
+  "report": ["reports/manuscript.tex", "reports/supplement.tex"],
+  "reader_report": ["reports/manuscript.pdf", "reports/supplement.pdf"],
+  "extra_files": ["reports/refs.bib"]
 }
 ```
 

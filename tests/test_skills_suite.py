@@ -14,6 +14,7 @@ SUITE_ROOT = Path(__file__).resolve().parents[1]
 SCREEN_SCRIPT = SUITE_ROOT / "idea-novelty-screen" / "scripts" / "screen_idea.py"
 REVIEW_SCRIPT = SUITE_ROOT / "scientific-report-review" / "scripts" / "review_panel.py"
 LOOP_SCRIPT = SUITE_ROOT / "idea-falsification-loop" / "scripts" / "run_idea_loop.py"
+CLARITY_SCRIPT = SUITE_ROOT / "manuscript-clarity-audit" / "scripts" / "clarity_audit.py"
 LINTER_SCRIPT = SUITE_ROOT / "scientific-report-review" / "scripts" / "preflight_lint.py"
 
 
@@ -762,7 +763,7 @@ def test_agent_skills_standard_compliance_and_links():
     import yaml
 
     skill_mds = sorted(SUITE_ROOT.glob("*/SKILL.md"))
-    assert len(skill_mds) == 6
+    assert len(skill_mds) == 7
     md_link_re = re.compile(r"\[[^\]]+\]\((\.\.?/[^)#]+)")
 
     for smd in skill_mds:
@@ -2505,3 +2506,326 @@ def test_stage1a_savings_origin_schema_exclusion_fences_and_composite_gate(tmp_p
     )
     assert g_exp_r13_p0["stage1a_composite_gate"]["composite_verdict"] == "HARD_BLOCK_COLLAPSED"
     assert g_exp_r13_p0["stage1a_composite_gate"]["can_advance_to_stage1b"] is False
+
+
+def test_manuscript_clarity_audit_standalone_workflow_and_fail_closed_gate(tmp_path, monkeypatch):
+    """Verify standalone manuscript-clarity-audit workflow routing, SI-only selection, diff truncation, and fail-closed gate."""
+    # 0. Top-level-await syntax check
+    compile(CLARITY_SCRIPT.read_text(encoding="utf-8"), str(CLARITY_SCRIPT), "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+
+    main_tex = tmp_path / "manuscript.tex"
+    si_tex = tmp_path / "SI1.tex"
+    main_pdf = tmp_path / "manuscript.pdf"
+    si_pdf = tmp_path / "supplements.pdf"
+    refs_bib = tmp_path / "refs.bib"
+    main_tex.write_text("\\section{Intro}\nMain text claim.\n", encoding="utf-8")
+    si_tex.write_text("\\section{S1}\nSI details.\n", encoding="utf-8")
+    main_pdf.write_bytes(b"%PDF-1.4\n")
+    si_pdf.write_bytes(b"%PDF-1.4\n")
+    refs_bib.write_text("@article{ref1, title={Test Method}}\n", encoding="utf-8")
+
+    # 1. Dual-pass review: advisory standard+Clarity only -> MINOR_CLARITY_POLISH (ready_before_main_verification=True)
+    seen_prompts = {}
+
+    def _advisory_agent(prompt, schema, role, type_name, model):
+        if "clarity_main_auditor" in prompt:
+            seen_prompts["main"] = prompt
+            return {
+                "pass_id": "clarity_main_auditor",
+                "pass_role": role,
+                "summary": "One minor clarity polish item.",
+                "clarity_verdict": "MINOR_CLARITY_POLISH",
+                "highest_priority_count": 0,
+                "findings": [
+                    {
+                        "priority": "standard",
+                        "action_tag": "Clarity",
+                        "lens": "figures_and_reading_economy",
+                        "section_group": "figures_and_reading_economy",
+                        "location": "Fig. 1",
+                        "verbatim_quote": "caption text",
+                        "diagnosis": "Could signpost metric earlier.",
+                        "concrete_edit_or_author_check": "Add metric name in first sentence.",
+                    }
+                ],
+            }
+        seen_prompts["si"] = prompt
+        return {
+            "pass_id": "clarity_si_auditor",
+            "pass_role": role,
+            "summary": "Clean SI.",
+            "clarity_verdict": "PASS_CLEAN",
+            "highest_priority_count": 0,
+            "findings": [],
+        }
+
+    out, _ = _run_workflow_script(
+        CLARITY_SCRIPT,
+        {
+            "report": [str(main_tex), str(si_tex)],
+            "pdf_files": [str(main_pdf), str(si_pdf)],
+            "bib_files": [str(refs_bib)],
+        },
+        _advisory_agent,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    assert out["passes_run"] == ["clarity_main_auditor", "clarity_si_auditor"]
+    assert str(si_tex) in out["si_files"] and str(main_tex) in out["main_files"]
+    assert "refs.bib" in seen_prompts["main"] and "refs.bib" in seen_prompts["si"]
+    gate = out["raw_subagent_gate"]
+    assert gate["overall_verdict"] == "MINOR_CLARITY_POLISH"
+    assert gate["total_blocking_count"] == 0
+    assert gate["total_advisory_count"] == 1
+    assert gate["ready_before_main_verification"] is True
+
+    # 2. SI-only run selects only clarity_si_auditor; None result fails closed to AUDIT_INCOMPLETE
+    out_si_only, _ = _run_workflow_script(
+        CLARITY_SCRIPT,
+        {"report": [str(si_tex)]},
+        lambda *a, **kw: None,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    assert out_si_only["passes_run"] == ["clarity_si_auditor"]
+    assert out_si_only["raw_subagent_gate"]["overall_verdict"] == "AUDIT_INCOMPLETE"
+    assert out_si_only["raw_subagent_gate"]["failed_passes"] == ["clarity_si_auditor"]
+    assert out_si_only["raw_subagent_gate"]["ready_before_main_verification"] is False
+
+    # 3. Recheck mode: unresolved prior + huge diff truncation warning
+    huge_diff = tmp_path / "big.diff"
+    huge_diff.write_text("+" + ("x" * 30000), encoding="utf-8")
+
+    def _recheck_agent(prompt, schema, role, type_name, model):
+        pid = "clarity_main_auditor" if "clarity_main_auditor" in prompt else "clarity_si_auditor"
+        return {
+            "pass_id": pid,
+            "pass_role": role,
+            "summary": "Partial fix.",
+            "clarity_verdict": "PASS_CLEAN",
+            "remaining_highest_priority_count": 0,
+            "prior_issue_assessments": [
+                {
+                    "prior_item": "Item 1",
+                    "status": "partially_addressed" if pid == "clarity_main_auditor" else "addressed",
+                    "evidence_from_revision": "Partial wording update.",
+                    "remaining_action": "Clarify denominator.",
+                }
+            ],
+            "new_regressions": [],
+        }
+
+    out_recheck, _ = _run_workflow_script(
+        CLARITY_SCRIPT,
+        {
+            "mode": "recheck",
+            "report": [str(main_tex), str(si_tex)],
+            "previous_review": "Prior clarity review text.",
+            "diff_file": str(huge_diff),
+        },
+        _recheck_agent,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    rg = out_recheck["raw_subagent_gate"]
+    assert rg["overall_verdict"] == "REVISION_REQUIRED"
+    assert rg["unresolved_prior_count"] == 1
+    assert rg["ready_before_main_verification"] is False
+    assert any("truncated" in w.lower() for w in rg["diff_warnings"])
+
+
+def test_stage2_opt_in_clarity_auditors_routing_and_gate(tmp_path, monkeypatch):
+    """Verify Option B Stage 2 opt-in wiring for clarity_main_auditor + clarity_si_auditor side-by-side with student_reviewer."""
+    _write_lab_overlay(tmp_path)
+    main_tex = tmp_path / "manuscript.tex"
+    si_tex = tmp_path / "SI1.tex"
+    main_pdf = tmp_path / "manuscript.pdf"
+    si_pdf = tmp_path / "supplements.pdf"
+    refs_bib = tmp_path / "refs.bib"
+    main_tex.write_text(
+        "\\section{Introduction}\nWe propose an estimator \\cite{ref1} with `bad_quotes`.\n",
+        encoding="utf-8",
+    )
+    si_tex.write_text("\\section{S1}\nExtended derivation.\n", encoding="utf-8")
+    main_pdf.write_bytes(b"%PDF-1.4\n")
+    si_pdf.write_bytes(b"%PDF-1.4\n")
+    refs_bib.write_text("@article{ref1, title={Baseline Method}}\n", encoding="utf-8")
+
+    captured = {}
+
+    def _stage2_opt_in_agent(prompt, schema, role, type_name, model):
+        if "reviewer_id='clarity_main_auditor'" in prompt:
+            captured["clarity_main"] = (prompt, schema)
+            return {
+                "reviewer_id": "clarity_main_auditor",
+                "reviewer_role": role,
+                "summary": "One Fix item.",
+                "clarity_verdict": "REVISION_REQUIRED",
+                "highest_priority_count": 0,
+                "findings": [
+                    {
+                        "priority": "standard",
+                        "action_tag": "Fix",
+                        "lens": "claim_scope_and_adverse_symmetry",
+                        "section_group": "results_and_claims",
+                        "location": "Sec. 3",
+                        "verbatim_quote": "always outperforms",
+                        "diagnosis": "Adverse case omitted from headline.",
+                        "concrete_edit_or_author_check": "Qualify regime boundary.",
+                    }
+                ],
+            }
+        if "reviewer_id='clarity_si_auditor'" in prompt:
+            captured["clarity_si"] = (prompt, schema)
+            return {
+                "reviewer_id": "clarity_si_auditor",
+                "reviewer_role": role,
+                "summary": "One advisory clarity suggestion.",
+                "clarity_verdict": "MINOR_CLARITY_POLISH",
+                "highest_priority_count": 0,
+                "findings": [
+                    {
+                        "priority": "standard",
+                        "action_tag": "Clarity",
+                        "lens": "layout_and_table_readability",
+                        "section_group": "si_specific_consistency",
+                        "location": "SI Table S1",
+                        "verbatim_quote": "Table S1 header",
+                        "diagnosis": "Header units could be clearer.",
+                        "concrete_edit_or_author_check": "Add units to column header.",
+                    }
+                ],
+            }
+        captured["student"] = (prompt, schema)
+        return {
+            "reviewer_id": "student_reviewer",
+            "reviewer_role": role,
+            "domain_verdict": "ready_to_share",
+            "p0_p1_count": 0,
+            "summary": "Self-contained.",
+            "self_containment_summary": "OK.",
+            "forward_reference_violations": [],
+            "undefined_or_ambiguous_symbols": [],
+            "derivation_breaks": [],
+            "findings": [],
+        }
+
+    out, _ = _run_workflow_script(
+        REVIEW_SCRIPT,
+        {
+            "stage": "stage2a",
+            "reviewers": ["clarity_main_auditor", "clarity_si_auditor", "student_reviewer"],
+            "student_sequential": False,
+            "report": [str(main_tex), str(si_tex)],
+            "reader_report": [str(main_pdf), str(si_pdf)],
+            "extra_files": [str(refs_bib)],
+        },
+        _stage2_opt_in_agent,
+        monkeypatch,
+        cwd=tmp_path,
+    )
+    assert out["reviewers_run"] == ["student_reviewer", "clarity_main_auditor", "clarity_si_auditor"]
+
+    # Both clarity auditors receive Main/SI .tex + compiled PDFs + .bib, while withholding preflight_lint & local_overlay
+    for key in ("clarity_main", "clarity_si"):
+        p_txt, sch = captured[key]
+        assert "manuscript.tex" in p_txt and "SI1.tex" in p_txt
+        assert "manuscript.pdf" in p_txt and "supplements.pdf" in p_txt
+        assert "refs.bib" in p_txt
+        assert "Quantum lab sentinel" not in p_txt
+        assert "0-TOKEN PRE-FLIGHT" not in p_txt
+        assert "clarity_verdict" in sch["properties"]
+
+    # Gate counts ONLY the blocking `Fix` item (1), NOT the advisory `standard`+`Clarity` item
+    sg = out["stage_gate"]
+    assert sg["total_p0_p1_count"] == 1
+    assert sg["ready_to_advance"] is False
+    assert "clarity_main_auditor:REVISION_REQUIRED" in sg["blocking_reasons"]
+
+    # export_panel.py gate mirrors blocking vs. advisory behavior
+    spec = importlib.util.spec_from_file_location("export_panel_clarity", str(SUITE_ROOT / "scripts" / "export_panel.py"))
+    ep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ep)
+    g_adv = ep.evaluate_gate(
+        "stage2a",
+        [
+            {
+                "reviewer_id": "clarity_main_auditor",
+                "clarity_verdict": "MINOR_CLARITY_POLISH",
+                "highest_priority_count": 0,
+                "findings": [{"priority": "standard", "action_tag": "Clarity"}],
+            }
+        ],
+    )
+    assert g_adv["ready_to_advance"] is True and g_adv["total_p0_p1_count"] == 0
+
+    g_blk = ep.evaluate_gate(
+        "stage2a",
+        [
+            {
+                "reviewer_id": "clarity_si_auditor",
+                "clarity_verdict": "MINOR_CLARITY_POLISH",
+                "highest_priority_count": 0,
+                "findings": [{"priority": "standard", "action_tag": "Author check"}],
+            }
+        ],
+    )
+    assert g_blk["ready_to_advance"] is False and g_blk["total_p0_p1_count"] == 1
+
+
+def test_storyflow_number_tag_detectors_and_readability_tunings(tmp_path):
+    """Verify 0-token number-density/tag-burst detectors and surgical readability prompt tunings."""
+    spec = importlib.util.spec_from_file_location(
+        "preflight_lint_readability",
+        str(SUITE_ROOT / "scientific-report-review" / "scripts" / "preflight_lint.py"),
+    )
+    pl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pl)
+
+    tex = tmp_path / "draft.tex"
+    tex.write_text(
+        "\\begin{document}\n"
+        "\\section{Results}\n"
+        # Clean paragraph: lots of citations/refs/subscripts and em-dashes, should NOT trigger either detector
+        "As shown in Section~2, Table~1, Figure~3, and Eq.~4\\cite{a2024,b2025}, the $\\alpha$-good scheme---unlike "
+        "earlier work---reduced cost by 1.8$\\times$ on H$_2$O while keeping error below 0.5\\%.\n\n"
+        # Number-density spike (>=12 numeric values in one paragraph)
+        "Across benchmarks, ratios were 1.12$\\times$, 1.45$\\times$, 2.03$\\times$, 2.61$\\times$, 3.04$\\times$, "
+        "0.97$\\times$, 1.29$\\times$, 2.00$\\times$, 1.99$\\times$, 10.60$\\times$, 1.34$\\times$, and 1.35$\\times$ "
+        "at $10^{9}$ samples.\n\n"
+        # Tag-burst sentence (>=5 distinct method/acronym tags in one sentence)
+        "We compare \\textbf{ALPHA-OPT} against \\textbf{BETA-SE}, \\textbf{GAMMA-FULL}, \\mbox{-ALT}, "
+        "\\mbox{-FW}, and \\mbox{+prior} under identical settings.\n"
+        "\\end{document}\n",
+        encoding="utf-8",
+    )
+
+    rep = pl.run_preflight_lint([str(tex)], base_dir=tmp_path)
+    story = rep["storyflow"]
+    num_hits = story.get("number_density_spikes", [])
+    tag_hits = story.get("tag_burst_sentences", [])
+    assert len(num_hits) == 1 and "L5:" in num_hits[0]
+    assert len(tag_hits) == 1 and "L7:" in tag_hits[0]
+    assert "ALPHA-OPT" in tag_hits[0] and "+prior" in tag_hits[0]
+
+    # Verify reviewer routing: structure_narrative gets both; conciseness_editor gets number_density_spikes; average_reader gets none
+    sn_txt = pl.format_lint_for_reviewer(rep, "structure_narrative")
+    ce_txt = pl.format_lint_for_reviewer(rep, "conciseness_editor")
+    ar_txt = pl.format_lint_for_reviewer(rep, "average_reader")
+    assert "Numeric-ratio density spikes" in sn_txt
+    assert "Method/acronym tag-burst sentences" in sn_txt
+    assert "Numeric-ratio density spikes" in ce_txt
+    assert ar_txt == ""
+
+    # Verify surgical prompt/guide tunings are present across synced skill files
+    clarity_md = (SUITE_ROOT / "manuscript-clarity-audit" / "SKILL.md").read_text(encoding="utf-8")
+    clarity_py = CLARITY_SCRIPT.read_text(encoding="utf-8")
+    guide_md = (SUITE_ROOT / "scientific-report-review" / "references" / "supervisor-writing-guide.md").read_text(encoding="utf-8")
+    panel_py = REVIEW_SCRIPT.read_text(encoding="utf-8")
+    for text in (clarity_md, clarity_py):
+        assert "endpoint-only" in text.lower()
+        assert "named comparison/ablation series" in text.lower()
+    assert "Precondition before comparison" in guide_md
+    assert "number_density_spikes" in panel_py and "tag_burst_sentences" in panel_py
+    assert "illustrative figures/diagrams depicting symbols or weights before their defining equation" in panel_py
+
