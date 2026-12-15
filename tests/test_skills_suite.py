@@ -2829,3 +2829,360 @@ def test_storyflow_number_tag_detectors_and_readability_tunings(tmp_path):
     assert "number_density_spikes" in panel_py and "tag_burst_sentences" in panel_py
     assert "illustrative figures/diagrams depicting symbols or weights before their defining equation" in panel_py
 
+
+def _load_script_module(name: str, rel_path: str):
+    spec = importlib.util.spec_from_file_location(name, str(SUITE_ROOT / rel_path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_export_panel_clarity_screen_ledger_and_manifest_completeness(tmp_path):
+    """Verify export_panel.py supports clarity/screen workflows, Stage 1A->1B ledger extraction, and manifest completeness."""
+    ep = _load_script_module("export_panel_compat", "scripts/export_panel.py")
+
+    main_tex = tmp_path / "main.tex"
+    si_tex = tmp_path / "si.tex"
+    bib = tmp_path / "refs.bib"
+    main_tex.write_text("\\section{Intro}\nText.\n", encoding="utf-8")
+    si_tex.write_text("\\section{SI}\nProof.\n", encoding="utf-8")
+    bib.write_text("@article{k2024, title={T}, author={A}, year={2024}}\n", encoding="utf-8")
+
+    # 1. Clarity workflow export + fail-closed gate (pass, advisory, blocking, missing pass)
+    clarity_out = tmp_path / "clarity_prompts"
+    manifest = ep.export_prompts(
+        "clarity",
+        {"main_files": [str(main_tex)], "si_files": [str(si_tex)], "bib_files": [str(bib)]},
+        clarity_out,
+    )
+    assert manifest["workflow"] == "clarity"
+    assert [a["id"] for a in manifest["agents"]] == ["clarity_main_auditor", "clarity_si_auditor"]
+    assert all(a["requires_vision"] is False for a in manifest["agents"])
+    # Adding a compiled PDF triggers requires_vision=True on clarity passes
+    main_pdf = tmp_path / "main.pdf"
+    main_pdf.write_bytes(b"%PDF-1.4\n")
+    manifest_pdf = ep.export_prompts(
+        "clarity",
+        {"main_files": [str(main_tex), str(main_pdf)], "si_files": [str(si_tex)]},
+        tmp_path / "clarity_pdf_prompts",
+    )
+    assert all(a["requires_vision"] is True for a in manifest_pdf["agents"])
+
+    # Missing SI pass must fail closed via manifest completeness check
+    g_missing = ep.evaluate_clarity_gate(
+        [{"pass_id": "clarity_main_auditor", "verdict": "PASS_CLEAN", "highest_priority_count": 0, "findings": []}],
+        manifest=manifest,
+    )
+    assert g_missing["overall_verdict"] == "AUDIT_INCOMPLETE"
+    assert g_missing["ready_to_advance"] is False
+    assert "clarity_si_auditor" in g_missing["failed_passes"]
+
+    # Both passes present: standard Clarity item is advisory (passes); standard Author check is blocking
+    g_adv = ep.evaluate_clarity_gate(
+        [
+            {
+                "pass_id": "clarity_main_auditor",
+                "verdict": "MINOR_CLARITY_POLISH",
+                "highest_priority_count": 0,
+                "findings": [{"priority": "standard", "action_tag": "Clarity"}],
+            },
+            {
+                "pass_id": "clarity_si_auditor",
+                "verdict": "PASS_CLEAN",
+                "highest_priority_count": 0,
+                "findings": [],
+            },
+        ],
+        manifest=manifest,
+    )
+    assert g_adv["overall_verdict"] == "MINOR_CLARITY_POLISH"
+    assert g_adv["ready_to_advance"] is True
+
+    g_blk = ep.evaluate_clarity_gate(
+        [
+            {
+                "pass_id": "clarity_main_auditor",
+                "verdict": "MINOR_CLARITY_POLISH",
+                "highest_priority_count": 0,
+                "findings": [{"priority": "standard", "action_tag": "Author check"}],
+            },
+            {
+                "pass_id": "clarity_si_auditor",
+                "verdict": "PASS_CLEAN",
+                "highest_priority_count": 0,
+                "findings": [],
+            },
+        ],
+        manifest=manifest,
+    )
+    assert g_blk["overall_verdict"] == "REVISION_REQUIRED"
+    assert g_blk["ready_to_advance"] is False
+
+    # 2. Stage 1A -> Stage 1B ledger extraction and manifest completeness for review
+    s1a_dir = tmp_path / "s1a_results"
+    s1a_dir.mkdir()
+    (s1a_dir / "03_savings_origin_auditor.json").write_text(
+        json.dumps(
+            {
+                "reviewer_id": "savings_origin_auditor",
+                "overall_ledger_verdict": "SURVIVES_WITH_DISCLOSED_TRADEOFF",
+                "p0_count": 0,
+                "p0_p1_count": 0,
+                "summary": "1.6x net structural gain survives after accounting for precomputation.",
+                "savings_origin_ledger": [
+                    {
+                        "claim": "2.4x fewer shots via variance reduction",
+                        "residual_survival": "MODEST_BUT_REAL",
+                        "disclosed_and_scoped": True,
+                        "origin_buckets": {
+                            "bucket2_compromise_class": "none",
+                            "bucket3_ledger_class": "C1_offline_precompute",
+                        },
+                        "paid_or_compromised_budget": "1.6x true structural gain after offline setup",
+                    }
+                ],
+                "findings": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    ledger_txt = ep.extract_stage1a_ledger(str(s1a_dir))
+    assert "SURVIVES_WITH_DISCLOSED_TRADEOFF" in ledger_txt
+    assert "MODEST_BUT_REAL" in ledger_txt and "1.6x true structural gain" in ledger_txt
+
+    s1b_out = tmp_path / "s1b_prompts"
+    m_1b = ep.export_prompts(
+        "review",
+        {"stage": "stage1b", "report": [str(main_tex)], "stage1a_ledger": ledger_txt},
+        s1b_out,
+    )
+    assert [a["id"] for a in m_1b["agents"]] == ["novelty_strategist"]
+    assert m_1b["agents"][0]["requires_web_search"] is True
+    p_1b = (s1b_out / m_1b["agents"][0]["prompt_file"]).read_text(encoding="utf-8")
+    assert "1.6x true structural gain" in p_1b
+
+    # Stage 1A manifest completeness blocks when 2 of 3 trio reviewers are missing
+    m_1a = ep.export_prompts("review", {"stage": "stage1a", "report": [str(main_tex)]}, tmp_path / "s1a_prompts")
+    g_1a_incomplete = ep.evaluate_gate(
+        "stage1a",
+        [{"reviewer_id": "savings_origin_auditor", "verdict": "PASS", "p0_p1_count": 0, "findings": []}],
+        manifest=m_1a,
+    )
+    assert g_1a_incomplete["ready_to_advance"] is False
+    assert any("AUDIT_INCOMPLETE" in r for r in g_1a_incomplete["blocking_reasons"])
+
+    # 3. Idea-novelty-screen fail-closed gate on blocked_or_offline
+    g_scr = ep.evaluate_screen_gate(
+        [
+            {"scout_id": "theory_killer", "fatal_blocker_count": 0},
+            {"scout_id": "baseline_floor_scout", "fatal_blocker_count": 0},
+            {
+                "scout_id": "literature_novelty_strategist",
+                "fatal_blocker_count": 0,
+                "novelty_verdict": "CLEAR_DIFFERENTIATOR",
+                "live_search_status": "blocked_or_offline",
+            },
+        ],
+        track="numerical_algorithm",
+    )
+    assert g_scr["recommendation"] == "NEEDS_LIVE_SEARCH_VERIFICATION"
+    assert g_scr["ready_to_advance"] is False
+
+
+def test_run_openai_compat_deepseek_kimi_guards_retries_and_web_search(tmp_path):
+    """Verify zero-dep OpenAI-compatible runner handles DeepSeek <think>, retries, fail-closed guards, and Kimi $web_search."""
+    ep = _load_script_module("export_panel_runner", "scripts/export_panel.py")
+    runner = _load_script_module("run_openai_compat_test", "scripts/run_openai_compat.py")
+
+    # 1. <think> + code-fence stripping
+    raw = '<think>Let me analyze this carefully.\n{"fake": true}</think>\n```json\n{"a": 1, "b": "ok"}\n```'
+    assert runner.extract_json_object(raw) == {"a": 1, "b": "ok"}
+
+    # 2. Inline context collection with truncation warning
+    src_py = tmp_path / "solver.py"
+    src_py.write_text("x = 1\n" * 50, encoding="utf-8")
+    report_tex = tmp_path / "paper.tex"
+    report_tex.write_text("\\section{Method}\nEquation $y = Ax$.\n", encoding="utf-8")
+    ctx, warns = runner.collect_inline_context(
+        {"report": [str(report_tex)], "extra_files": [str(src_py)]},
+        base_dir=tmp_path,
+        max_file_chars=60,
+        max_total_chars=500,
+    )
+    assert "paper.tex" in ctx and "solver.py" in ctx
+    assert any("truncated" in w.lower() for w in warns)
+
+    # 3. Stage 0 DeepSeek run: schema retry with strict user/assistant/user alternation + fail-closed execution_status guard
+    s0_prompts = tmp_path / "s0_prompts"
+    ep.export_prompts("review", {"stage": "stage0", "report": [str(report_tex)], "extra_files": [str(src_py)]}, s0_prompts)
+
+    seen_payloads = []
+
+    def stub_deepseek_stage0(endpoint, api_key, payload, timeout=300):
+        seen_payloads.append(json.loads(json.dumps(payload)))
+        if len(seen_payloads) == 1:
+            # First call omits required keys -> triggers corrective retry
+            return {"choices": [{"finish_reason": "stop", "message": {"content": "<think>hmm</think>{\"reviewer_id\": \"code_math_auditor\"}"}}]}
+        # Second call returns valid schema, but tries to claim `executed_passed` without a shell!
+        valid = {
+            "reviewer_id": "code_math_auditor",
+            "reviewer_role": "Code-to-Math Alignment Auditor",
+            "summary": "Equations align with solver.",
+            "findings": [],
+            "stage0_verdict": "ALIGNED_FAIL_LOUD",
+            "p0_p1_count": 0,
+            "stage0_closed": True,
+            "execution_status": "executed_passed",
+            "execution_summary": "claimed pytest pass",
+        }
+        return {"choices": [{"finish_reason": "stop", "message": {"content": f"<think>done</think>\n{json.dumps(valid)}"}}]}
+
+    ds_cfg = runner._resolve_provider("deepseek", "", "", "", dry_run=True)
+    ds_cfg["api_key"] = "test-key"
+    s0_results = tmp_path / "s0_results"
+    summary_s0 = runner.execute_manifest(
+        s0_prompts / "manifest.json",
+        s0_results,
+        ds_cfg,
+        base_dir=tmp_path,
+        retries=2,
+        http_fn=stub_deepseek_stage0,
+    )
+    # deepseek-reasoner must omit temperature
+    assert "temperature" not in seen_payloads[0]
+    # Retry call must strictly alternate roles: system, user, assistant, user
+    assert [m["role"] for m in seen_payloads[1]["messages"]] == ["system", "user", "assistant", "user"]
+    # Post-guard must force execution_status -> blocked_by_permission and Stage 0 gate must fail closed
+    saved_s0 = json.loads((s0_results / "01_code_math_auditor.json").read_text(encoding="utf-8"))
+    assert saved_s0["execution_status"] == "blocked_by_permission"
+    assert summary_s0["gate"]["ready_to_advance"] is False
+    assert (s0_results / "gate_result.json").is_file() and (s0_results / "run_summary.json").is_file()
+
+    # 4. Stage 1B Kimi run:
+    # (a) Offline without prior_art_summary -> post-guard forces blocked_or_offline -> gate blocks
+    s1b_prompts = tmp_path / "s1b_prompts"
+    ep.export_prompts("review", {"stage": "stage1b", "report": [str(report_tex)]}, s1b_prompts)
+
+    def stub_offline_1b(endpoint, api_key, payload, timeout=300):
+        resp = {
+            "reviewer_id": "novelty_strategist",
+            "reviewer_role": "Novelty & Literature Strategist",
+            "summary": "Looks novel.",
+            "findings": [],
+            "live_search_status": "searched_live",
+            "novelty_assessment": {
+                "novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR",
+                "target_venue_bar_analysis": "Meets bar.",
+                "irreducible_new_idea": "Core estimator.",
+                "contributions": [],
+            },
+        }
+        return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(resp)}}]}
+
+    kimi_cfg = runner._resolve_provider("kimi", "", "", "", dry_run=True)
+    kimi_cfg["api_key"] = "test-key"
+    s1b_off_res = tmp_path / "s1b_off_res"
+    sum_off = runner.execute_manifest(
+        s1b_prompts / "manifest.json",
+        s1b_off_res,
+        kimi_cfg,
+        base_dir=tmp_path,
+        enable_kimi_web_search=False,
+        http_fn=stub_offline_1b,
+    )
+    saved_off = json.loads((s1b_off_res / "01_novelty_strategist.json").read_text(encoding="utf-8"))
+    assert saved_off["live_search_status"] == "blocked_or_offline"
+    assert sum_off["gate"]["ready_to_advance"] is False
+
+    # (b) With --enable-kimi-web-search -> handles multi-turn $web_search tool_calls echo and preserves searched_live
+    kimi_calls = []
+
+    def stub_kimi_web(endpoint, api_key, payload, timeout=300):
+        kimi_calls.append(json.loads(json.dumps(payload)))
+        if len(kimi_calls) == 1:
+            assert payload["tools"][0]["function"]["name"] == "$web_search"
+            return {
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_ws_1",
+                                    "type": "function",
+                                    "function": {"name": "$web_search", "arguments": "{\"search_result\": {\"query\": \"test\"}}"},
+                                }
+                            ],
+                        },
+                    }
+                ]
+            }
+        # Second turn must echo the tool result back
+        assert kimi_calls[1]["messages"][-1]["role"] == "tool"
+        assert kimi_calls[1]["messages"][-1]["tool_call_id"] == "call_ws_1"
+        resp = {
+            "reviewer_id": "novelty_strategist",
+            "reviewer_role": "Novelty & Literature Strategist",
+            "summary": "Verified via live search.",
+            "findings": [],
+            "live_search_status": "searched_live",
+            "novelty_assessment": {
+                "novelty_verdict": "CLEAR_NOVELTY_ABOVE_BAR",
+                "target_venue_bar_analysis": "Meets bar.",
+                "irreducible_new_idea": "Core estimator.",
+                "contributions": [],
+            },
+        }
+        return {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(resp)}}]}
+
+    s1b_web_res = tmp_path / "s1b_web_res"
+    sum_web = runner.execute_manifest(
+        s1b_prompts / "manifest.json",
+        s1b_web_res,
+        kimi_cfg,
+        base_dir=tmp_path,
+        enable_kimi_web_search=True,
+        http_fn=stub_kimi_web,
+    )
+    saved_web = json.loads((s1b_web_res / "01_novelty_strategist.json").read_text(encoding="utf-8"))
+    assert saved_web["live_search_status"] == "searched_live"
+    assert sum_web["gate"]["ready_to_advance"] is True
+    assert len(kimi_calls) == 2
+
+    # 5. Dry-run executes with zero HTTP calls and zero API keys
+    sum_dry = runner.execute_manifest(
+        s1b_prompts / "manifest.json",
+        tmp_path / "dry_res",
+        kimi_cfg,
+        base_dir=tmp_path,
+        dry_run=True,
+        http_fn=lambda *a, **k: (_ for _ in ()).throw(AssertionError("HTTP should not be called in dry_run")),
+    )
+    assert sum_dry["dry_run"] is True and sum_dry["agent_runs"][0]["status"] == "dry_run"
+
+
+def test_manage_skills_install_copies_helper_scripts_and_preserves_overlays(tmp_path):
+    """Verify manage_skills.py installs all 7 skills + helper scripts and preserves local_config.yaml."""
+    import types
+
+    ms = _load_script_module("manage_skills_test", "scripts/manage_skills.py")
+
+    target_root = tmp_path / "installed_skills"
+    target_root.mkdir(parents=True)
+    # Pre-seed user overlays at target root (must be preserved across install/update)
+    (target_root / "local_config.yaml").write_text("domain: custom_test_domain\n", encoding="utf-8")
+    (target_root / "local_overlay.md").write_text("# Private overlay\n", encoding="utf-8")
+
+    rc = ms.cmd_install(types.SimpleNamespace(target=str(target_root)))
+    assert rc == 0
+
+    for skill in ms.PUBLIC_SKILL_DIRS:
+        assert (target_root / skill / "SKILL.md").is_file()
+    assert (target_root / "scripts" / "export_panel.py").is_file()
+    assert (target_root / "scripts" / "run_openai_compat.py").is_file()
+    assert (target_root / "local_config.yaml").read_text(encoding="utf-8") == "domain: custom_test_domain\n"
+    assert (target_root / "local_overlay.md").read_text(encoding="utf-8") == "# Private overlay\n"
+
+

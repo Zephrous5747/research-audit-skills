@@ -17,6 +17,7 @@ Usage:
 """
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -76,10 +77,37 @@ def _is_excluded(path: Path) -> bool:
     return False
 
 
+def _is_link_or_junction(path: Path) -> bool:
+    """Detect POSIX symlinks and Windows NTFS directory junctions/reparse points."""
+    if path.is_symlink():
+        return True
+    is_junc = getattr(os.path, "isjunction", None)
+    if callable(is_junc) and is_junc(path):
+        return True
+    try:
+        st = os.lstat(path)
+        if getattr(st, "st_file_attributes", 0) & 0x0400:  # FILE_ATTRIBUTE_REPARSE_POINT
+            return True
+    except OSError:
+        pass
+    return False
+
+
 def _copy_clean_tree(src_dir: Path, dst_dir: Path, prune: bool = True) -> int:
     """Copy src_dir -> dst_dir excluding private local overlays and caches."""
     copied = 0
-    if prune and dst_dir.exists():
+    if _is_link_or_junction(dst_dir):
+        try:
+            if dst_dir.resolve() == src_dir.resolve():
+                return 0
+        except OSError:
+            pass
+        if prune:
+            try:
+                dst_dir.unlink()
+            except OSError:
+                dst_dir.rmdir()
+    elif prune and dst_dir.exists():
         shutil.rmtree(dst_dir)
     for src_file in sorted(src_dir.rglob("*")):
         rel = src_file.relative_to(src_dir)
@@ -150,11 +178,22 @@ def cmd_install(args) -> int:
     total = 0
     for dirname in PUBLIC_SKILL_DIRS:
         total += _copy_clean_tree(REPO_ROOT / dirname, dst_root / dirname, prune=True)
+    scripts_dst = dst_root / "scripts"
+    scripts_dst.mkdir(parents=True, exist_ok=True)
+    for script_name in ("export_panel.py", "run_openai_compat.py"):
+        src_s = REPO_ROOT / "scripts" / script_name
+        if src_s.is_file():
+            dst_s = scripts_dst / script_name
+            if not (dst_s.is_symlink() and dst_s.resolve() == src_s.resolve()):
+                shutil.copy2(src_s, dst_s)
+                total += 1
     for fname in ("config.example.yaml", "local_overlay.example.md", "README.md"):
         src_f = REPO_ROOT / fname
         if src_f.is_file():
-            shutil.copy2(src_f, dst_root / fname)
-            total += 1
+            dst_f = dst_root / fname
+            if not (dst_f.is_symlink() and dst_f.resolve() == src_f.resolve()):
+                shutil.copy2(src_f, dst_f)
+                total += 1
     print(f"Installed {total} Public Core file(s) -> {dst_root}")
     print("Preserved any existing local_config.yaml / local_overlay.md.")
     return 0

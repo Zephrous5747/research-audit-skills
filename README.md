@@ -36,11 +36,12 @@ Every reviewer runs as an **isolated, one-shot, schema-bound report** — never 
 
 ## Platform Compatibility (Honest Boundary)
 
-| Component | Antigravity | Claude Code / OpenAI Codex |
-| :--- | :--- | :--- |
-| **`code-math-alignment`, `baseline-killer-audit`, `savings-origin-audit` & `manuscript-clarity-audit` (`SKILL.md`)** | Native | Native |
-| **CLI tools (`preflight_lint.py`, `verify_citations.py`)** | Native (Python stdlib) | Native (Python stdlib) |
-| **Parallel multi-agent workflows (`screen_idea.py`, `review_panel.py`, `run_idea_loop.py`, `clarity_audit.py`)** | Native via `run_workflow` | Export exact prompts/schemas & run fail-closed gates via `scripts/export_panel.py`, then dispatch with your host's subagent tool |
+| Component | Antigravity | Claude Code / OpenAI Codex | DeepSeek / Kimi / OpenAI-Compatible APIs |
+| :--- | :--- | :--- | :--- |
+| **`code-math-alignment`, `baseline-killer-audit`, `savings-origin-audit` & `manuscript-clarity-audit` (`SKILL.md`)** | Native | Native | Exported prompts + schemas via `scripts/export_panel.py` |
+| **CLI tools (`preflight_lint.py`, `verify_citations.py`)** | Native (Python stdlib) | Native (Python stdlib) | Native (Python stdlib) |
+| **Parallel multi-agent workflows (`screen_idea.py`, `review_panel.py`, `run_idea_loop.py`, `clarity_audit.py`)** | Native via `run_workflow` | Export exact prompts/schemas (`scripts/export_panel.py`), dispatch with host subagents, run `--manifest` fail-closed gate | Native zero-dependency parallel runner (`scripts/run_openai_compat.py`) with `<think>` stripping, schema retries, offline fail-closed guards, optional Kimi `$web_search`, and automatic gate evaluation |
+| **Local `--smoke` shell execution (Stage 0) & live web search (Stage 1B / `screen`)** | Native | Native via host tools | Headless API runs fail closed on unexecuted code (`blocked_by_permission`) and unverified web search (`blocked_or_offline`) unless you supply a pre-searched `--prior-art-summary` or enable Kimi `--enable-kimi-web-search` |
 
 ## Quick Install
 
@@ -74,9 +75,22 @@ python scientific-report-review/scripts/preflight_lint.py src/ manuscript.tex re
 # Lightweight arXiv / Crossref / Semantic Scholar citation verifier (use --offline for syntax only)
 python scientific-report-review/scripts/verify_citations.py refs.bib manuscript.tex --format md
 
-# Export exact Stage 1 prompts & JSON schemas for Claude Code / Codex subagents
-python scripts/export_panel.py export --workflow review --stage stage1 --report manuscript.tex --extra-files src/ --out-dir .audit_prompts
-python scripts/export_panel.py gate --stage stage1 --results-dir .audit_results
+# Export exact Stage 1A / 1B / Clarity / Screen prompts & schemas for Claude Code / Codex subagents
+python scripts/export_panel.py export --workflow review --stage stage1a --report manuscript.tex --extra-files src/ --out-dir .audit_stage1a
+python scripts/export_panel.py gate --workflow review --stage stage1a --manifest .audit_stage1a/manifest.json --results-dir .audit_stage1a/results
+
+# Chain Stage 1A savings-origin ledger directly into Stage 1B
+python scripts/export_panel.py export --workflow review --stage stage1b --report manuscript.tex --stage1a-ledger .audit_stage1a/results --out-dir .audit_stage1b
+
+# Standalone Main + SI clarity audit export & fail-closed gate
+python scripts/export_panel.py export --workflow clarity --main-files manuscript.tex --si-files supplement.tex --bib-files refs.bib --out-dir .audit_clarity
+python scripts/export_panel.py gate --workflow clarity --manifest .audit_clarity/manifest.json --results-dir .audit_clarity/results
+
+# Zero-dependency parallel runner for DeepSeek, Kimi (Moonshot AI / CN), OpenAI, OpenRouter & custom endpoints
+# Set DEEPSEEK_API_KEY or MOONSHOT_API_KEY (add --dry-run to preview requests with 0 tokens)
+python scripts/run_openai_compat.py run --provider deepseek --workflow review --stage stage1a --report manuscript.tex --extra-files src/ --out-dir .audit_deepseek
+python scripts/run_openai_compat.py run --provider kimi --enable-kimi-web-search --workflow review --stage stage1b --report manuscript.tex --stage1a-ledger .audit_deepseek/results --out-dir .audit_kimi_1b
+python scripts/run_openai_compat.py run --provider kimi --workflow clarity --main-files manuscript.tex --si-files supplement.tex --bib-files refs.bib --out-dir .audit_kimi_clarity
 ```
 
 ## Optional: Lab Customization & Testing
